@@ -6,3 +6,7 @@ The game modes are inspired by:
 - [In development] Card Battling, e.g., Pokémon TCG, yugioh, Cardfight Vanguard, etc.
 
 - To avoid copyright issues, I only take inspiration from the game modes, never the assets and design. Please use your own assets or use my available template.
+
+## Install / run / update / uninstall
+- Double-click `run.bat` (installs everything on first run, updates automatically after `git pull`). Uninstall: `uninstall.bat`.
+- Details: [docs/INSTALL.md](docs/INSTALL.md)

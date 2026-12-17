@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Super Attack popup</title>
+<style>
+  html,body{margin:0;background:transparent;overflow:hidden;font-family:system-ui,"Segoe UI",sans-serif}
+  /* Invisible until a Super Attack fires. Text scales to the width of the Link source. */
+  .super{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+         font-size:14vw;font-weight:900;color:#ffd23f;white-space:nowrap;
+         text-shadow:0 0 .2em #f60,0 .04em 0 #000;opacity:0;transform:scale(.6);transition:all .25s}
+  .super.show{opacity:1;transform:scale(1)}
+</style></head><body>
+<div id="super" class="super">SUPER ATTACK!</div>
+<script>
+// ?test=1 shows the popup every 5 s so you can position the source without waiting for a real Super Attack
+const s = document.getElementById('super');
+const pop = () => { s.classList.add('show'); setTimeout(() => s.classList.remove('show'), 1500); };
+if (new URLSearchParams(location.search).get('test') === '1') setInterval(pop, 5000);
+let ws, retry = 1000;
+function connect(){
+  ws = new WebSocket(`ws://${location.host}/ws?client=super-attack`);
+  ws.onopen = () => { retry = 1000; ws.send(JSON.stringify({t:'report',data:{page:'super-attack',size:`${innerWidth}x${innerHeight}`}})); };
+  ws.onclose = () => setTimeout(connect, retry = Math.min(retry*2, 10000));
+  ws.onmessage = (e) => { if (JSON.parse(e.data).t === 'superAttack') pop(); };
+}
+connect();
+</script></body></html>

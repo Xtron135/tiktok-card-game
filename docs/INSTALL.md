@@ -1,0 +1,49 @@
+# Install, run, update, uninstall
+
+One script does install + run + update. Nothing is installed system-wide: Node.js 24 LTS goes into the project's own `.runtime/` folder (no admin rights), packages into `node_modules/`.
+
+Platform: **Windows 10/11 only** (the stream runs through TikTok LIVE Studio on Windows).
+
+| | Windows 10/11 |
+|---|---|
+| Install + run (menu) | double-click **`run.bat`** |
+| Run one thing directly | `run.bat tiktok` / `run.bat studio-check` / `run.bat doctor` … |
+| Options | `run.bat tiktok --anon` |
+| Force clean reinstall | `run.bat repair` (or menu 7) |
+| Uninstall | double-click **`uninstall.bat`** |
+
+## What the run script does
+
+1. Checks it is in the project root (`.tcg-root` marker file).
+2. **Node.js**: if `.runtime/node` does not have Node 24, it downloads the official build from nodejs.org, checks the SHA-256 against nodejs.org's checksum list, and unpacks it into `.runtime/node`. (Set `TCG_USE_SYSTEM_NODE=1` to use a Node you installed yourself instead.)
+3. **Packages**: runs `npm ci` (exact versions from `package-lock.json`) when packages are missing or out of date.
+4. Shows the menu, or runs the command you gave.
+
+Requirements: internet for the first run. It uses the PowerShell 5.1 built into Windows, so there is nothing else to install.
+
+## Updating (after every update I give you)
+
+You do **not** need to uninstall. Just:
+
+1. `git pull` (as you do now)
+2. run `run.bat` again
+
+The script remembers which Node version and which `package-lock.json` it installed with (a stamp file in `node_modules/`). If an update changes dependencies or the Node version, it reinstalls automatically. If nothing changed, it starts immediately. Your projects, assets, leaderboards and settings are never touched by an update.
+
+Use **`repair`** only if something looks broken (e.g. a half-finished install after the internet dropped, or an antivirus quarantined a file). It deletes `.runtime/` and `node_modules/` and reinstalls them. Data stays.
+
+When the real app arrives (Phase 1+), the same scripts will start it; project files get automatic format migrations when loaded, so old projects keep working.
+
+## Uninstall
+
+`uninstall.bat` asks:
+
+1. **Uninstall, keep my data** (recommended): removes `.runtime/`, all `node_modules/`, build output (`.build/`), logs, caches and local settings (incl. the saved TikTok username / Euler key). **Keeps** `projects/` (your games and their assets), `userdata/leaderboards/` (leaderboard CSV), `userdata/sessions/` (gift ledger CSV) and Phase 0 gift recordings.
+2. **Clean delete**: also deletes those data folders. You must type `DELETE` to confirm. No Recycle Bin.
+0. Cancel.
+
+Non-interactive: `uninstall.bat --keep` / `uninstall.bat --clean` (clean still asks for `DELETE`).
+
+Never touched: source code, `docs/`, `.git/`. To remove the whole thing, delete the folder yourself afterwards. npm's shared download cache (`%LocalAppData%\npm-cache`) is used by other programs too, so it is left alone.
+
+Reinstalling after an uninstall: just run `run.bat` again.

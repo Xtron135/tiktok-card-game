@@ -1,0 +1,23 @@
+{
+  "name": "tiktok-card-game-spikes",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Phase 0 spikes: TikTok connector, TikTok LIVE Studio capture check, asset pipeline. Throwaway code, not the real app.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "doctor": "node doctor.mjs",
+    "setup": "node tiktok/setup.mjs",
+    "tiktok": "node tiktok/record.mjs",
+    "studio-check": "node livestudio-check/server.mjs",
+    "assets": "node assets/optimize.mjs",
+    "test": "node --test tiktok/normalize.test.mjs"
+  },
+  "dependencies": {
+    "sharp": "0.35.6",
+    "tiktok-live-connector": "2.6.0",
+    "ws": "8.23.2"
+  }
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Queue overlay</title>
+<style>
+  html,body{margin:0;background:transparent;overflow:hidden;font-family:system-ui,"Segoe UI",sans-serif}
+  /* Designed 480px wide, scaled to the width of the Link source so text stays readable at any size */
+  #panel{position:absolute;left:0;top:0;width:480px;padding:16px;box-sizing:border-box;color:#fff;text-shadow:0 2px 4px #000;transform-origin:0 0}
+  h2{margin:0 0 10px;font-size:28px;letter-spacing:1px}
+  .item{background:rgba(20,16,32,.6);border-left:6px solid #ffb347;border-radius:8px;padding:8px 12px;margin:6px 0;font-size:22px;
+        transition:transform .35s ease,opacity .35s ease}
+  .item.enter{transform:translateX(60px);opacity:0}
+  .item small{display:block;opacity:.85;font-size:16px}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#e33;margin-right:6px;vertical-align:middle}
+  .dot.on{background:#3e3}
+  .meter{margin-top:14px;font-size:24px}
+  .bar{height:16px;background:rgba(255,255,255,.2);border-radius:8px;overflow:hidden;margin-top:4px}
+  .bar>div{height:100%;width:0;background:linear-gradient(90deg,#ff5f6d,#ffc371);transition:width .3s}
+</style></head><body>
+<div id="panel">
+  <h2><span id="dot" class="dot"></span>Gift → Action queue</h2>
+  <div id="list"></div>
+  <div class="meter" id="meter">Super Attack <span id="cnt">0</span> / 10<div class="bar"><div id="bar"></div></div></div>
+</div>
+<script>
+// Options: ?max=6 (items shown), ?meter=0 (hide Super Attack meter)
+const q = new URLSearchParams(location.search);
+const MAX = Number(q.get('max')) || 6;
+if (q.get('meter') === '0') document.getElementById('meter').style.display = 'none';
+const panel = document.getElementById('panel'), list = document.getElementById('list'), dot = document.getElementById('dot');
+function fit(){ panel.style.transform = `scale(${innerWidth/480})`; }
+addEventListener('resize', fit); fit();
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let ws, retry = 1000;
+function connect(){
+  ws = new WebSocket(`ws://${location.host}/ws?client=queue`);
+  ws.onopen = () => { dot.classList.add('on'); retry = 1000; ws.send(JSON.stringify({t:'report',data:{page:'queue',size:`${innerWidth}x${innerHeight}`,ua:navigator.userAgent}})); };
+  ws.onclose = () => { dot.classList.remove('on'); setTimeout(connect, retry = Math.min(retry*2, 10000)); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'action') {
+      const el = document.createElement('div');
+      el.className = 'item enter';
+      el.innerHTML = `${esc(m.data.text)}<small>from ${esc(m.data.source)}</small>`;
+      list.prepend(el); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('enter')));
+      while (list.children.length > MAX) list.lastChild.remove();
+      document.getElementById('cnt').textContent = m.data.queue;
+      document.getElementById('bar').style.width = Math.min(100, m.data.queue * 10) + '%';
+    } else if (m.t === 'superAttack') {
+      document.getElementById('cnt').textContent = 0; document.getElementById('bar').style.width = '0%';
+    }
+  };
+}
+connect();
+</script></body></html>
