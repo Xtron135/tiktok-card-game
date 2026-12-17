@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "old_shrine",
+      "title": "Old Shrine",
+      "text": "A moss-covered shrine hums quietly.",
+      "pages": [
+        {
+          "id": "start",
+          "text": "You can pray, leave an offering, or walk on.",
+          "choices": [
+            {
+              "label": "Pray (lose 6 HP, obtain a random relic)",
+              "effects": [
+                {
+                  "op": "loseHp",
+                  "amount": 6,
+                  "target": "player"
+                },
+                {
+                  "op": "addRelic",
+                  "relic": {
+                    "pool": "shrine"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "Offer 50 Gold (upgrade 2 random cards)",
+              "effects": [
+                {
+                  "op": "loseGold",
+                  "amount": 50
+                },
+                {
+                  "op": "upgradeCard",
+                  "scope": "random",
+                  "count": 2
+                }
+              ],
+              "requires": {
+                "gold": {
+                  "op": ">=",
+                  "value": 50
+                }
+              }
+            },
+            {
+              "label": "Leave",
+              "effects": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hooded_traveler",
+      "title": "Hooded Traveler",
+      "text": "A traveler offers a strange deal.",
+      "pages": [
+        {
+          "id": "start",
+          "text": "\"Your vitality for my secret technique.\"",
+          "choices": [
+            {
+              "label": "Accept (lose 6 Max HP, gain a rare card)",
+              "effects": [
+                {
+                  "op": "gainMaxHp",
+                  "amount": -6
+                },
+                {
+                  "op": "addCard",
+                  "card": {
+                    "pool": "pendekar_rare"
+                  },
+                  "to": "deck"
+                }
+              ]
+            },
+            {
+              "label": "Refuse",
+              "effects": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "healing_spring",
+      "title": "Healing Spring",
+      "text": "Warm water bubbles from the rocks.",
+      "pages": [
+        {
+          "id": "start",
+          "text": "What will you do?",
+          "choices": [
+            {
+              "label": "Drink (heal 20 HP)",
+              "effects": [
+                {
+                  "op": "heal",
+                  "amount": 20,
+                  "target": "player"
+                }
+              ]
+            },
+            {
+              "label": "Bathe (remove a card from your deck)",
+              "effects": [
+                {
+                  "op": "removeCard",
+                  "choice": "player"
+                }
+              ]
+            },
+            {
+              "label": "Leave",
+              "effects": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gambler",
+      "title": "Roadside Gambler",
+      "text": "\"Double or nothing, friend?\"",
+      "pages": [
+        {
+          "id": "start",
+          "text": "Bet 30 Gold on a coin flip.",
+          "choices": [
+            {
+              "label": "Bet 30 Gold",
+              "effects": [
+                {
+                  "op": "loseGold",
+                  "amount": 30
+                },
+                {
+                  "op": "randomOf",
+                  "options": [
+                    {
+                      "weight": 1,
+                      "effects": [
+                        {
+                          "op": "gainGold",
+                          "amount": 60
+                        }
+                      ]
+                    },
+                    {
+                      "weight": 1,
+                      "effects": []
+                    }
+                  ]
+                }
+              ],
+              "requires": {
+                "gold": {
+                  "op": ">=",
+                  "value": 30
+                }
+              }
+            },
+            {
+              "label": "Walk away",
+              "effects": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rustling_bushes",
+      "title": "Rustling Bushes",
+      "text": "Something moves in the undergrowth.",
+      "pages": [
+        {
+          "id": "start",
+          "text": "Investigate?",
+          "choices": [
+            {
+              "label": "Investigate",
+              "effects": [],
+              "next": "fighter"
+            },
+            {
+              "label": "Ignore it",
+              "effects": []
+            }
+          ]
+        },
+        {
+          "id": "fighter",
+          "text": "A wounded fighter lies there, clutching a bag of coins.",
+          "choices": [
+            {
+              "label": "Help them (lose 15 Gold, obtain a relic)",
+              "effects": [
+                {
+                  "op": "loseGold",
+                  "amount": 15
+                },
+                {
+                  "op": "addRelic",
+                  "relic": {
+                    "pool": "shrine"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "Take the coins (gain 45 Gold, add a Wound to your deck)",
+              "effects": [
+                {
+                  "op": "gainGold",
+                  "amount": 45
+                },
+                {
+                  "op": "addCard",
+                  "card": "wound",
+                  "to": "deck"
+                }
+              ]
+            },
+            {
+              "label": "Leave",
+              "effects": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

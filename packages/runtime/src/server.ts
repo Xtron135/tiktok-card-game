@@ -1,0 +1,107 @@
+/**
+ * Local HTTP + WebSocket server for the game view, control panel and (Phase 5) overlays.
+ * - Static files from the built client (packages/game-client/dist). Only `.html` pages (LIVE Studio Link source rule).
+ * - WebSocket at /ws using the @tcg/protocol envelope: hello → subscribe → snapshot per topic, command → commandResult.
+ * - Binds to 127.0.0.1 only, and refuses WebSocket connections from web pages of other sites (Origin check).
+ */
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize, resolve, sep } from 'node:path';
+import { WebSocketServer, WebSocket } from 'ws';
+import { PROTOCOL_VERSION, SeqCounter, TOPICS, parseClientMessage, type ServerMessage, type Topic } from '@tcg/protocol';
+import type { LiveSession } from './session.ts';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
+  '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
+};
+
+export type ServerOptions = { session: LiveSession; staticDir: string; port?: number | undefined; host?: string | undefined; version?: string | undefined };
+export type RunningServer = { server: Server; port: number; url: string; close(): Promise<void> };
+
+export function isLocalOrigin(origin: string | undefined): boolean {
+  if (!origin || origin === 'null') return true; // LIVE Studio / file pages may send none
+  try {
+    const h = new URL(origin).hostname;
+    return h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1';
+  } catch { return false; }
+}
+
+export async function startServer(o: ServerOptions): Promise<RunningServer> {
+  const root = resolve(o.staticDir);
+  const session = o.session;
+  const seq = new SeqCounter();
+  const subs = new Map<WebSocket, Set<Topic>>();
+
+  const server = createServer((req, res) => { void serveStatic(root, req, res); });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
+
+  server.on('upgrade', (req, socket, head) => {
+    const path = (req.url ?? '').split('?')[0];
+    if (path !== '/ws' || !isLocalOrigin(req.headers.origin)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  });
+
+  const send = (ws: WebSocket, m: ServerMessage) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
+  const snapshot = (topic: Topic, n: number): ServerMessage => ({ v: PROTOCOL_VERSION, t: 'snapshot', topic, seq: n, data: session.view(topic) });
+
+  wss.on('connection', (ws) => {
+    subs.set(ws, new Set());
+    send(ws, { v: PROTOCOL_VERSION, t: 'hello', serverVersion: o.version ?? '0.4.0', buildId: 'dev', topics: [...TOPICS] });
+    ws.on('message', (data) => {
+      const msg = parseClientMessage(String(data));
+      if (!msg) return;
+      if (msg.t === 'subscribe' || msg.t === 'resync') {
+        const topics = msg.t === 'subscribe' ? msg.topics : [msg.topic];
+        for (const t of topics) { subs.get(ws)?.add(t); send(ws, snapshot(t, seq.current(t))); }
+      } else if (msg.t === 'command') {
+        let r: { ok: boolean; error?: string };
+        try { r = session.handle(msg.name, msg.args); } catch (e) { r = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+        send(ws, { v: PROTOCOL_VERSION, t: 'commandResult', id: msg.id, ok: r.ok, ...(r.error ? { error: r.error } : {}) });
+      }
+    });
+    ws.on('close', () => subs.delete(ws));
+    ws.on('error', () => subs.delete(ws));
+  });
+
+  const off = session.onChange((topics) => {
+    for (const t of topics) {
+      const watchers = [...subs].filter(([, s]) => s.has(t));
+      if (!watchers.length) continue;
+      const m = snapshot(t, seq.next(t));
+      const text = JSON.stringify(m);
+      for (const [ws] of watchers) if (ws.readyState === WebSocket.OPEN) ws.send(text);
+    }
+  });
+
+  const host = o.host ?? '127.0.0.1';
+  await new Promise<void>((ok, fail) => { server.once('error', fail); server.listen(o.port ?? 7420, host, () => { server.off('error', fail); ok(); }); });
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : (o.port ?? 7420);
+  return {
+    server, port, url: `http://${host}:${port}`,
+    close: () => new Promise<void>((ok) => { off(); for (const ws of subs.keys()) ws.terminate(); wss.close(); server.close(() => ok()); }),
+  };
+}
+
+async function serveStatic(root: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  try {
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
+    let path = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
+    if (path === '/') { res.writeHead(302, { location: '/control.html' }).end(); return; }
+    if (path === '/favicon.ico') { res.writeHead(204).end(); return; }
+    if (path === '/api/health') { res.writeHead(200, { 'content-type': TYPES['.json']! }).end('{"ok":true}'); return; }
+    path = normalize(path).replace(/^([/\\])+/, '');
+    const file = join(root, path);
+    if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+    const st = await stat(file).catch(() => null);
+    if (!st || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found. Pages: /game.html, /control.html'); return; }
+    const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': type, 'cache-control': extname(file) === '.html' ? 'no-cache' : 'max-age=3600' });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  } catch {
+    if (!res.headersSent) res.writeHead(500).end();
+  }
+}

@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "pendekar_sash",
+      "name": "Pendekar Sash",
+      "rarity": "starter",
+      "description": "At the end of a won combat, heal 6 HP.",
+      "hooks": {
+        "onCombatVictory": [
+          {
+            "op": "heal",
+            "amount": 6,
+            "target": "player"
+          }
+        ]
+      }
+    },
+    {
+      "id": "iron_bangle",
+      "name": "Iron Bangle",
+      "rarity": "common",
+      "description": "Start each combat with 6 Block.",
+      "hooks": {
+        "onCombatStart": [
+          {
+            "op": "gainBlock",
+            "amount": 6,
+            "target": "player"
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
+    },
+    {
+      "id": "lucky_coin",
+      "name": "Lucky Coin",
+      "rarity": "common",
+      "description": "On pickup, gain 75 Gold.",
+      "hooks": {
+        "onPickup": [
+          {
+            "op": "gainGold",
+            "amount": 75
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
+    },
+    {
+      "id": "whetstone",
+      "name": "Whetstone",
+      "rarity": "common",
+      "description": "Start each combat with 1 Strength.",
+      "hooks": {
+        "onCombatStart": [
+          {
+            "op": "applyStatus",
+            "status": "strength",
+            "stacks": 1,
+            "target": "player"
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
+    },
+    {
+      "id": "herbal_pouch",
+      "name": "Herbal Pouch",
+      "rarity": "common",
+      "description": "On pickup, raise Max HP by 8.",
+      "hooks": {
+        "onPickup": [
+          {
+            "op": "gainMaxHp",
+            "amount": 8
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
+    },
+    {
+      "id": "war_drum",
+      "name": "War Drum",
+      "rarity": "uncommon",
+      "description": "Every 3 Attacks you play, deal 5 damage to ALL enemies.",
+      "hooks": {},
+      "onCardPlayed": {
+        "every": 3,
+        "cardType": "attack",
+        "effects": [
+          {
+            "op": "damage",
+            "amount": 5,
+            "target": "allEnemies"
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
+    },
+    {
+      "id": "ember_charm",
+      "name": "Ember Charm",
+      "rarity": "uncommon",
+      "description": "At the start of your turn, deal 3 damage to a random enemy.",
+      "hooks": {
+        "onPlayerTurnStart": [
+          {
+            "op": "damage",
+            "amount": 3,
+            "target": "randomEnemy"
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
+    },
+    {
+      "id": "tiger_fang",
+      "name": "Tiger Fang",
+      "rarity": "rare",
+      "description": "At the start of each combat, apply 1 Vulnerable to ALL enemies.",
+      "hooks": {
+        "onCombatStart": [
+          {
+            "op": "applyStatus",
+            "status": "vulnerable",
+            "stacks": 1,
+            "target": "allEnemies"
+          }
+        ]
+      }
+    },
+    {
+      "id": "camp_kettle",
+      "name": "Camp Kettle",
+      "rarity": "uncommon",
+      "description": "When you rest, gain 1 Max HP and 15 Gold.",
+      "hooks": {
+        "onRest": [
+          {
+            "op": "gainMaxHp",
+            "amount": 1
+          },
+          {
+            "op": "gainGold",
+            "amount": 15
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
+    },
+    {
+      "id": "sun_medallion",
+      "name": "Sun Medallion",
+      "rarity": "boss",
+      "description": "Gain 1 extra Energy at the start of each turn.",
+      "hooks": {
+        "onPlayerTurnStart": [
+          {
+            "op": "gainEnergy",
+            "amount": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "warlord_crown",
+      "name": "Warlord Crown",
+      "rarity": "boss",
+      "description": "Start each combat with 2 Strength.",
+      "hooks": {
+        "onCombatStart": [
+          {
+            "op": "applyStatus",
+            "status": "strength",
+            "stacks": 2,
+            "target": "player"
+          }
+        ]
+      }
+    }
+  ]
+}

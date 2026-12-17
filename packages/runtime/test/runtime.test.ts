@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { WebSocket } from 'ws';
+import { FakeClock, SystemClock } from '@tcg/shared';
+import { loadContentFromDir } from '@tcg/mode-roguelike/node';
+import { botChoose, legalCommands, type Content } from '@tcg/mode-roguelike';
+import { parseRuleSet, type RuleSet } from '@tcg/gift-pipeline';
+import { LiveSession, buildGameView, intentSummary, isLocalOrigin, startServer, type GameView } from '../src/index.ts';
+
+const project = join(import.meta.dirname, '../../../examples/starter-project');
+let cache: { content: Content; rules: RuleSet } | null = null;
+async function load() {
+  if (cache) return cache;
+  const c = await loadContentFromDir(project);
+  if (!c.ok) throw new Error(JSON.stringify(c.error));
+  const r = parseRuleSet(JSON.parse(readFileSync(join(project, 'live', 'gift_rules.json'), 'utf8')));
+  if (!r.ok) throw new Error(JSON.stringify(r.issues));
+  cache = { content: c.value, rules: r.value };
+  return cache;
+}
+
+async function session(seed = 'view-test') {
+  const { content, rules } = await load();
+  return new LiveSession({ content, rules, clock: new FakeClock(0), seed, stepMs: 0 });
+}
+
+function toCombat(s: LiveSession): GameView {
+  for (let i = 0; i < 5; i++) {
+    const v = buildGameView(s.content, s.bridge.state);
+    if (v.phase === 'combat') return v;
+    const node = v.map.nodes.find((n) => n.state === 'available' && n.room === 'monster') ?? v.map.nodes.find((n) => n.state === 'available');
+    expect(s.hostCommand({ type: 'selectNode', nodeId: node!.id }).ok).toBe(true);
+  }
+  throw new Error('no combat');
+}
+
+describe('game view', () => {
+  it('map view marks available start nodes', async () => {
+    const s = await session();
+    const v = buildGameView(s.content, s.bridge.state);
+    expect(v.phase).toBe('map');
+    expect(v.map.nodes.some((n) => n.state === 'available')).toBe(true);
+    expect(v.player.hp).toBeGreaterThan(0);
+    expect(v.deck.length).toBe(v.player.deckSize);
+  });
+
+  it('combat view: hand with playable flags + targets, monsters with intents and HP', async () => {
+    const s = await session();
+    const v = toCombat(s);
+    const c = v.combat!;
+    expect(c.hand.length).toBeGreaterThan(0);
+    expect(c.monsters.every((m) => m.hp > 0 && m.maxHp >= m.hp && m.name.length > 0)).toBe(true);
+    expect(c.monsters.some((m) => m.intent !== null)).toBe(true);
+    const legal = legalCommands(s.content, s.bridge.state);
+    for (const card of c.hand) {
+      expect(card.playable).toBe(legal.some((x) => x.type === 'playCard' && x.uid === card.uid));
+      if (card.target === 'singleEnemy' && card.playable) expect(card.targets.length).toBeGreaterThan(0);
+    }
+    expect(c.canEndTurn).toBe(true);
+  });
+
+  it('playing a targeted card through the session changes monster HP and logs it', async () => {
+    const s = await session();
+    const v = toCombat(s);
+    const atk = v.combat!.hand.find((h) => h.playable && h.target === 'singleEnemy')!;
+    const target = atk.targets[0]!;
+    const before = v.combat!.monsters.find((m) => m.uid === target)!;
+    expect(s.handle('game.command', { cmd: { type: 'playCard', uid: atk.uid, target } })).toEqual({ ok: true });
+    const after = buildGameView(s.content, s.bridge.state).combat!.monsters.find((m) => m.uid === target)!;
+    expect(after.hp + after.block).toBeLessThan(before.hp + before.block);
+    expect((s.view('game.log') as { text: string }[]).some((l) => l.text.startsWith('Played'))).toBe(true);
+  });
+
+  it('illegal commands are refused with a reason and do not change state', async () => {
+    const s = await session();
+    const st = s.bridge.state;
+    const r = s.handle('game.command', { cmd: { type: 'endTurn' } });
+    expect(r.ok).toBe(false);
+    expect(s.bridge.state).toBe(st);
+    expect(s.handle('nope', {}).ok).toBe(false);
+    expect(s.handle('game.command', { cmd: { type: 'playCard' } }).ok).toBe(false);
+  });
+
+  it('a whole run can be played through the session (bot drives the same commands the UI sends)', async () => {
+    const s = await session('ui-full-run');
+    for (let i = 0; i < 3000; i++) {
+      const v = buildGameView(s.content, s.bridge.state);
+      if (v.result) break;
+      const cmd = botChoose(s.content, s.bridge.state);
+      expect(cmd).not.toBeNull();
+      expect(s.hostCommand(cmd!).ok).toBe(true);
+    }
+    expect(buildGameView(s.content, s.bridge.state).result).not.toBeNull();
+    expect(s.handle('game.newRun', { difficulty: 'hard' })).toEqual({ ok: true });
+    const v = buildGameView(s.content, s.bridge.state);
+    expect(v.phase).toBe('map');
+    expect(v.difficulty).toBe('hard');
+    expect(s.handle('game.newRun', { difficulty: 'impossible' }).ok).toBe(false);
+  });
+
+  it('intent summary classifies attacks / blocks / debuffs', () => {
+    expect(intentSummary([{ op: 'damage', amount: 6, hits: 2, target: 'player' } as never])).toEqual({ kind: 'attack', damage: 6, hits: 2 });
+    expect(intentSummary([{ op: 'gainBlock', amount: 5, target: 'self' } as never]).kind).toBe('defend');
+    expect(intentSummary([{ op: 'damage', amount: 3, target: 'player' } as never, { op: 'applyStatus', status: 'weak', stacks: 1, target: 'player' } as never]).kind).toBe('attackDebuff');
+  });
+});
+
+describe('server', () => {
+  it('only accepts local origins', () => {
+    expect(isLocalOrigin(undefined)).toBe(true);
+    expect(isLocalOrigin('http://127.0.0.1:7420')).toBe(true);
+    expect(isLocalOrigin('http://localhost:5173')).toBe(true);
+    expect(isLocalOrigin('https://evil.example')).toBe(false);
+  });
+
+  it('serves game.html, pushes snapshots over WS, runs commands', async () => {
+    const { content, rules } = await load();
+    const dir = mkdtempSync(join(tmpdir(), 'tcg-static-'));
+    writeFileSync(join(dir, 'game.html'), '<!doctype html><p>game</p>');
+    const s = new LiveSession({ content, rules, clock: new SystemClock(), seed: 'srv', stepMs: 0 });
+    const srv = await startServer({ session: s, staticDir: dir, port: 0 });
+    try {
+      const page = await fetch(`${srv.url}/game.html`);
+      expect(page.status).toBe(200);
+      expect(page.headers.get('content-type')).toContain('text/html');
+      expect((await fetch(`${srv.url}/../secret.txt`)).status).toBe(404);
+      expect((await fetch(`${srv.url}/nope.html`)).status).toBe(404);
+
+      const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`);
+      const inbox: any[] = [];
+      const waitFor = (pred: (m: any) => boolean) => new Promise<any>((ok, fail) => {
+        const t = setTimeout(() => fail(new Error('timeout')), 3000);
+        const check = () => { const m = inbox.find(pred); if (m) { clearTimeout(t); ok(m); } else setTimeout(check, 10); };
+        check();
+      });
+      ws.on('message', (d) => inbox.push(JSON.parse(String(d))));
+      await new Promise((ok) => ws.once('open', ok));
+      await waitFor((m) => m.t === 'hello');
+      ws.send(JSON.stringify({ v: 1, t: 'subscribe', topics: ['game.state'] }));
+      const snap = await waitFor((m) => m.t === 'snapshot' && m.topic === 'game.state');
+      const node = (snap.data as GameView).map.nodes.find((n) => n.state === 'available')!;
+      inbox.length = 0;
+      ws.send(JSON.stringify({ v: 1, t: 'command', id: 'x1', name: 'game.command', args: { cmd: { type: 'selectNode', nodeId: node.id } } }));
+      expect((await waitFor((m) => m.t === 'commandResult' && m.id === 'x1')).ok).toBe(true);
+      const next = await waitFor((m) => m.t === 'snapshot' && m.topic === 'game.state');
+      expect((next.data as GameView).phase).not.toBe('map');
+      ws.send('garbage');
+      ws.send(JSON.stringify({ v: 1, t: 'command', id: 'x2', name: 'game.command', args: { cmd: { type: 'selectNode', nodeId: 'nope' } } }));
+      const bad = await waitFor((m) => m.t === 'commandResult' && m.id === 'x2');
+      expect(bad.ok).toBe(false);
+      expect(typeof bad.error).toBe('string');
+      ws.close();
+
+      const evil = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`, { origin: 'https://evil.example' });
+      await expect(new Promise((ok, fail) => { evil.once('open', () => ok('open')); evil.once('error', fail); })).rejects.toBeTruthy();
+    } finally {
+      s.stop();
+      await srv.close();
+    }
+  });
+});

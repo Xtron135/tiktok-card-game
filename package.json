@@ -1,0 +1,24 @@
+{
+  "name": "tiktok-card-game",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Customizable roguelike card battler with TikTok LIVE gifting. Windows 10/11.",
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run test"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

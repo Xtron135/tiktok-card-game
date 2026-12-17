@@ -1,0 +1,17 @@
+{
+  "name": "@tcg/gift-pipeline",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "dependencies": {
+    "@tcg/engine-core": "0.1.0",
+    "@tcg/mode-roguelike": "0.1.0",
+    "@tcg/schema": "0.1.0",
+    "@tcg/shared": "0.1.0",
+    "zod": "4.6.7"
+  }
+}

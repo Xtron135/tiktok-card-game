@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "pendekar",
+      "name": "Pendekar",
+      "maxHp": 72,
+      "gold": 99,
+      "energy": 3,
+      "handSize": 5,
+      "potionSlots": 3,
+      "startingDeck": [
+        "slash",
+        "slash",
+        "slash",
+        "slash",
+        "slash",
+        "guard",
+        "guard",
+        "guard",
+        "guard",
+        "silat_kick"
+      ],
+      "startingRelics": [
+        "pendekar_sash"
+      ],
+      "cardPool": "pendekar"
+    }
+  ]
+}

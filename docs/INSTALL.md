@@ -10,6 +10,11 @@ Platform: **Windows 10/11 only** (the stream runs through TikTok LIVE Studio on 
 | Run one thing directly | `run.bat tiktok` / `run.bat studio-check` / `run.bat doctor` … |
 | Options | `run.bat tiktok --anon` |
 | Force clean reinstall | `run.bat repair` (or menu 7) |
+| Platform checks (typecheck + client check + unit tests) | `run.bat check` (or menu 8) |
+| Play the engine in text mode | `run.bat play` (or menu 9) |
+| Balance simulation (bot, 200 runs) | `run.bat sim` (or menu 10) |
+| Gift Lab: play + simulated TikTok gifts | `run.bat giftlab` (or menu 11) |
+| **Play in the browser (game view, mouse)** | `run.bat game` (or menu 12), opens http://127.0.0.1:7420/game.html |
 | Uninstall | double-click **`uninstall.bat`** |
 
 ## What the run script does
@@ -30,7 +35,7 @@ You do **not** need to uninstall. Just:
 
 The script remembers which Node version and which `package-lock.json` it installed with (a stamp file in `node_modules/`). If an update changes dependencies or the Node version, it reinstalls automatically. If nothing changed, it starts immediately. Your projects, assets, leaderboards and settings are never touched by an update.
 
-Use **`repair`** only if something looks broken (e.g. a half-finished install after the internet dropped, or an antivirus quarantined a file). It deletes `.runtime/` and `node_modules/` and reinstalls them. Data stays.
+Use **`repair`** only if something looks broken (e.g. a half-finished install after the internet dropped, or an antivirus quarantined a file). It deletes `.runtime/` and every `node_modules/` (root and `spikes/`) and reinstalls them. Data stays.
 
 When the real app arrives (Phase 1+), the same scripts will start it; project files get automatic format migrations when loaded, so old projects keep working.
 

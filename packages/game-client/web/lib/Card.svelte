@@ -1,0 +1,32 @@
+<script lang="ts">
+  import type { CardView } from '../../../runtime/src/view.ts';
+  let { card, playable = true, selected = false, compact = false, onclick, footer = '' }:
+    { card: CardView; playable?: boolean; selected?: boolean; compact?: boolean; onclick?: (() => void) | undefined; footer?: string } = $props();
+  const cost = $derived(card.cost === 'unplayable' ? '–' : String(card.cost));
+</script>
+
+<button class="card {card.type} {card.rarity}" class:off={!playable} class:selected class:compact disabled={!onclick} {onclick} title={card.text}>
+  <span class="cost">{cost}</span>
+  <span class="name">{card.name}</span>
+  <span class="type">{card.type}{card.target === 'singleEnemy' ? ' · target' : card.target === 'allEnemies' ? ' · all' : ''}</span>
+  <span class="text">{card.text}</span>
+  {#if footer}<span class="footer">{footer}</span>{/if}
+</button>
+
+<style>
+  .card { position: relative; width: 190px; height: 260px; padding: 34px 12px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    background: #232838; border: 3px solid #556; border-radius: 14px; text-align: center; transition: transform .08s; }
+  .card:disabled { opacity: 1; cursor: default; }
+  .card.compact { width: 160px; height: 220px; }
+  .card.attack { border-color: #b65a4a; } .card.skill { border-color: #4a7fb6; } .card.power { border-color: #b69a4a; }
+  .card.uncommon { background: #24303c; } .card.rare { background: #3a3324; }
+  .card:not(:disabled):hover { transform: translateY(-14px); }
+  .card.selected { transform: translateY(-30px); box-shadow: 0 0 0 4px #ffd75e; }
+  .card.off { filter: grayscale(.8) brightness(.6); }
+  .cost { position: absolute; top: -12px; left: -12px; width: 44px; height: 44px; border-radius: 50%; background: #1f4f7a; border: 3px solid #9cc8f0;
+    display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; }
+  .name { font-size: 20px; font-weight: 700; }
+  .type { font-size: 13px; color: #9aa3b8; text-transform: uppercase; letter-spacing: .05em; }
+  .text { font-size: 15px; line-height: 1.3; flex: 1; display: flex; align-items: center; }
+  .footer { font-size: 15px; font-weight: 700; color: #ffd75e; }
+</style>

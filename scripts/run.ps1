@@ -2,7 +2,7 @@
 # First run downloads a private copy of Node.js 24 LTS into .runtime\ (no admin rights, nothing system-wide),
 # verifies its SHA-256, then installs the pinned npm packages. Later runs skip what is already there.
 # Usage:  run.bat            (menu)
-#         run.bat <command> [option]  (doctor | setup | tiktok | studio-check | assets | test | repair), e.g. run.bat tiktok --anon
+#         run.bat <command> [option]  (doctor | setup | tiktok | studio-check | assets | test | check | game | play | sim | giftlab | repair), e.g. run.bat tiktok --anon
 # Updating: after `git pull` just run run.bat again. It notices a changed package-lock.json or Node version and
 # reinstalls automatically. `run.bat repair` forces a clean reinstall of Node + packages (your data is untouched).
 # run.bat strips leading dashes from the option (PowerShell 5.1 would read "--anon" as a parameter name); we add "--" back here.
@@ -16,7 +16,7 @@ $NodeMajor = 24
 $Root = Split-Path -Parent $PSScriptRoot
 $Runtime = Join-Path $Root '.runtime'
 $NodeDir = Join-Path $Runtime 'node'
-$AppDir = Join-Path $Root 'spikes'   # Phase 0: only the spikes are runnable. Will point to the real app later.
+$AppDir = Join-Path $Root 'spikes'   # Phase 0 tools (TikTok recorder, LIVE Studio check, ...)
 
 function Say($m)  { Write-Host $m -ForegroundColor Cyan }
 function Warn($m) { Write-Host "! $m" -ForegroundColor Yellow }
@@ -67,28 +67,33 @@ function Ensure-Node {
   Say "OK Node $(node -v) installed in .runtime\node"
 }
 
-function Ensure-Packages {
-  $stamp = Join-Path $AppDir 'node_modules\.tcg-install-stamp'
-  $lockHash = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $AppDir 'package-lock.json')).Hash.ToLower()
+function Ensure-Packages([string]$dir) {
+  # Reinstall only when the lockfile or the Node version changed (that is how updates after `git pull` work)
+  if (-not (Test-Path (Join-Path $dir 'package-lock.json'))) { return }
+  $stamp = Join-Path $dir 'node_modules\.tcg-install-stamp'
+  $lockHash = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $dir 'package-lock.json')).Hash.ToLower()
   $want = "$(node -v)-$lockHash"
   if ((Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $want)) { return }
-  Say 'Installing pinned packages (npm ci) ...'
-  Push-Location $AppDir
+  $name = if ($dir -eq $Root) { 'platform' } else { Split-Path -Leaf $dir }
+  Say "Installing pinned packages for $name (npm ci) ..."
+  Push-Location $dir
   try {
     & npm ci --no-audit --no-fund
-    if ($LASTEXITCODE -ne 0) { Die 'npm ci failed (see messages above).' }
+    if ($LASTEXITCODE -ne 0) { Die "npm ci failed in $name (see messages above)." }
   } finally { Pop-Location }
   Set-Content -Path $stamp -Value $want -Encoding ASCII
-  Say 'OK Packages installed'
+  Say "OK Packages installed ($name)"
 }
+
+function Ensure-AllPackages { Ensure-Packages $Root; Ensure-Packages $AppDir }
 
 function Repair {
   Say 'Repair: removing .runtime\ and installed packages, then reinstalling ...'
-  foreach ($p in @($Runtime, (Join-Path $AppDir 'node_modules'))) {
+  foreach ($p in @($Runtime, (Join-Path $Root 'node_modules'), (Join-Path $AppDir 'node_modules'))) {
     if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force }
   }
   Ensure-Node
-  Ensure-Packages
+  Ensure-AllPackages
   Say 'OK Repair done'
 }
 
@@ -99,14 +104,46 @@ function Run-Cmd([string]$cmd, [string[]]$rest) {
     'studio-check' = @('livestudio-check\server.mjs'); 'assets' = @('assets\optimize.mjs');
     'test' = @('--test', 'tiktok\normalize.test.mjs')
   }
-  if (-not $scripts.ContainsKey($cmd)) { Warn "Unknown command '$cmd'. Use: $(($scripts.Keys + 'repair') -join ' | ')"; return }
+  if ($cmd -eq 'check') {
+    # Platform (Phase 1+) typecheck + unit tests
+    Push-Location $Root
+    try {
+      & node (Join-Path $Root 'node_modules\typescript\bin\tsc') -p tsconfig.json
+      if ($LASTEXITCODE -eq 0) { Say 'OK Typecheck passed' } else { Warn 'Typecheck failed' }
+      & node (Join-Path $Root 'node_modules\svelte-check\bin\svelte-check') --workspace packages\game-client --output human
+      if ($LASTEXITCODE -eq 0) { Say 'OK Game client check passed' } else { Warn 'Game client check failed' }
+      & node (Join-Path $Root 'node_modules\vitest\vitest.mjs') run
+    } finally { Pop-Location }
+    return
+  }
+  if ($cmd -eq 'game') {
+    # Phase 4: build the browser game client, then start the runtime server and open the game view
+    Push-Location $Root
+    try {
+      Say 'Building game client...'
+      & node (Join-Path $Root 'node_modules\vite\bin\vite.js') build packages\game-client --logLevel warn
+      if ($LASTEXITCODE -ne 0) { Warn 'Game client build failed'; return }
+      $url = 'http://127.0.0.1:7420/game.html'
+      Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', "Start-Sleep -Seconds 2; Start-Process '$url'")
+      & node --disable-warning=ExperimentalWarning packages\runtime\cli\serve.ts @rest
+    } finally { Pop-Location }
+    return
+  }
+  if ($cmd -eq 'play' -or $cmd -eq 'sim' -or $cmd -eq 'giftlab') {
+    # Phase 2/3 tools (TypeScript run directly by Node 24, no build step)
+    $tool = if ($cmd -eq 'play') { 'packages\mode-roguelike\cli\play.ts' } elseif ($cmd -eq 'sim') { 'packages\mode-roguelike\cli\sim.ts' } else { 'packages\gift-pipeline\cli\gift-lab.ts' }
+    Push-Location $Root
+    try { & node --disable-warning=ExperimentalWarning $tool @rest } finally { Pop-Location }
+    return
+  }
+  if (-not $scripts.ContainsKey($cmd)) { Warn "Unknown command '$cmd'. Use: $(($scripts.Keys + 'check', 'game', 'play', 'sim', 'giftlab', 'repair') -join ' | ')"; return }
   Push-Location $AppDir
   try { & node @($scripts[$cmd] + $rest) } finally { Pop-Location }
 }
 
 if ($Command -eq 'repair') { Repair; exit 0 }
 Ensure-Node
-Ensure-Packages
+Ensure-AllPackages
 
 if ($Command) {
   $rest = @(); if ($Extra) { $rest = @("--$($Extra.TrimStart('-'))") }
@@ -117,7 +154,7 @@ if ($Command) {
 $menu = @{ '1' = 'doctor'; '2' = 'setup'; '3' = 'tiktok'; '4' = 'studio-check'; '5' = 'assets'; '6' = 'test' }
 while ($true) {
   Write-Host ''
-  Say '=== TikTok Card Game (Phase 0) ==='
+  Say '=== TikTok Card Game ==='
   Write-Host '  1) Doctor (check environment)'
   Write-Host '  2) TikTok setup (username + optional Euler key)'
   Write-Host '  3) TikTok LIVE recorder'
@@ -125,8 +162,35 @@ while ($true) {
   Write-Host '  5) Asset pipeline test'
   Write-Host '  6) Unit tests'
   Write-Host '  7) Repair (force clean reinstall)'
+  Write-Host '  8) Platform checks (typecheck + unit tests)'
+  Write-Host '  9) Play the game engine in this window (text mode)'
+  Write-Host ' 10) Balance simulation (bot plays 200 runs)'
+  Write-Host ' 11) Gift Lab (play + simulated TikTok gifts, no LIVE needed)'
+  Write-Host ' 12) PLAY IN BROWSER (game view, mouse)'
   Write-Host '  0) Exit'
   $c = Read-Host 'Choose'
   if ($null -eq $c -or $c -eq '0' -or $c -eq 'q') { break }
-  if ($c -eq '7') { Repair } elseif ($menu.ContainsKey($c)) { Run-Cmd $menu[$c] @() } else { Warn 'Pick 0-7' }
+  if ($c -eq '7') { Repair }
+  elseif ($c -eq '8') { Run-Cmd 'check' @() }
+  elseif ($c -eq '9') {
+    $d = Read-Host 'Difficulty: normal / hard / nightmare (Enter = normal)'
+    if (-not $d) { $d = 'normal' }
+    Run-Cmd 'play' @('--difficulty', $d)
+  }
+  elseif ($c -eq '10') {
+    $d = Read-Host 'Difficulty: normal / hard / nightmare (Enter = normal)'
+    if (-not $d) { $d = 'normal' }
+    Run-Cmd 'sim' @('200', $d)
+  }
+  elseif ($c -eq '11') {
+    $d = Read-Host 'Difficulty: normal / hard / nightmare (Enter = normal)'
+    if (-not $d) { $d = 'normal' }
+    Run-Cmd 'giftlab' @('--difficulty', $d)
+  }
+  elseif ($c -eq '12') {
+    $d = Read-Host 'Difficulty: normal / hard / nightmare (Enter = normal)'
+    if (-not $d) { $d = 'normal' }
+    Run-Cmd 'game' @('--difficulty', $d)
+  }
+  elseif ($menu.ContainsKey($c)) { Run-Cmd $menu[$c] @() } else { Warn 'Pick 0-12' }
 }

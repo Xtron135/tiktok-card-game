@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "starter",
+  "name": "Starter Project",
+  "description": "Original sample content (placeholder art) for tests and first run.",
+  "gameMode": "roguelike",
+  "gameModeVersion": 1,
+  "createdWith": "0.1.0",
+  "defaultCharacter": "pendekar",
+  "locale": "en",
+  "settings": {
+    "orientation": "landscape"
+  }
+}

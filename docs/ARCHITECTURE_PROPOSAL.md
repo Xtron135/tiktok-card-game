@@ -156,13 +156,13 @@ Cost: a build step (seconds, mostly image encoding, cached by hash). Benefit: Li
 
 ## 4. Technology stack (with justification)
 
-Versions: we will **pin exact versions in `pnpm-lock.yaml`** at the start of Phase 1 and document them in `docs/DEPENDENCIES.md`. Below are the lines we will pin to, verified current on 2026-12-17.
+Versions: exact versions are **pinned in `package-lock.json`** (done in Phase 1) and documented in `docs/DEPENDENCIES.md`. Below are the lines we will pin to, verified current on 2026-12-17.
 
 | Concern | Choice | Why | Alternatives considered |
 |---|---|---|---|
 | Language | **TypeScript (strict)** | One language for engine, pipeline, server, UI. Game logic shared by simulator, Studio preview and Live. Best TikTok connector ecosystem is JS. | Python (great `TikTokLive` lib, but forces a second language for UI and duplicates engine logic); Rust (fast, but TikTok libs less maintained, slower iteration for game rules); Go (no UI story) |
 | Runtime | **Node.js 24 LTS** | Mature, Maintenance LTS until Apr 2028; native WebSocket/fetch; official Windows x64/ARM64 builds. | Node 26 LTS (newer Active LTS; move to it in 2027 once deps confirm); Bun/Deno (smaller ecosystem guarantees for `sharp` and the connector) |
-| Package manager / repo | **pnpm workspaces monorepo** | Strict dependency isolation, one lockfile, fast | npm workspaces, Nx/Turborepo (overkill for now) |
+| Package manager / repo | **npm workspaces monorepo** (changed from pnpm in Phase 1) | Ships with Node, one lockfile, no corepack (removed in Node 25+) | pnpm, Nx/Turborepo (overkill for now) |
 | UI framework | **Svelte 5** | Compiles away, tiny runtime, no virtual DOM, very fast updates of many small numbers (HP, queue counters). Same components in Studio, game view and overlays (e.g. the **card renderer**). | React (bigger runtime, more re-render care; better if you plan to hire React devs); Vue (fine middle ground); Qt (native, but splits UI from web overlays and makes the card renderer non-shareable) |
 | Game rendering | **DOM + CSS transforms/opacity**, optional small canvas particle layer | Cards are text-heavy layouts; DOM text is crisp and localizable; CSS transform/opacity animations run on the compositor; **zero work when idle**. Easy quality tiers. | **PixiJS 8** (v8.19 is current; excellent if we later need hundreds of sprites/particles; keep as an optional effect layer); Phaser (full engine, heavier, own scene system we don't need); Three/WebGL (no) |
 | Desktop shell | **Tauri 2** (2.13.x current), **Phase 10** | Uses the Windows WebView2 runtime (Chromium-based, preinstalled on Windows 10/11): installer ~10 MB vs ~100 MB+, much lower RAM than Electron. Node runtime ships as a sidecar. | Electron (heavier: bundles its own Chromium; fallback if WebView2 causes problems); no shell at all (MVP) |
@@ -723,8 +723,7 @@ tiktok-card-game/
 │   └── starter-project/    # original sample content (placeholder art) for tests and first run
 ├── docs/
 ├── tests/                  # cross-package integration & scenario tests (the 10 required)
-├── pnpm-workspace.yaml
-└── pnpm-lock.yaml
+└── package-lock.json
 ```
 
 ### 19.2 Game project format (improved from the prompt's example)
@@ -784,11 +783,11 @@ Reordering rationale: the gift pipeline is priority #2-#4 and can be built and f
 
 | Phase | Content | Exit criteria |
 |---|---|---|
-| **0. Spikes (1-2 wks)** | (a) connect `tiktok-live-connector` to a real LIVE, plus LIVE Studio Link-source checks (§14.3a), record gift events incl. streaks to a fixture file; (b) DOM card view + 20 animated cards in Edge/WebView2, measure CPU/GPU/RAM; (c) `sharp` on Windows; (d) pin versions | Measured numbers, recorded real gift fixtures, go/no-go on stack |
-| **1. Foundations** | monorepo, schema package + migrations skeleton, logger, clock, ids, protocol, CI on Windows | Lint/type/test green on Windows |
-| **2. Engine (headless)** | solo-balanced (D1); effect interpreter, statuses, cards, deck piles, combat loop, monster intents/phases, map generator, rooms (shop/event/rest/treasure), run flow, trigger points; starter content in JSON | A full run can be played via tests/CLI; deterministic replay |
-| **3. Gift pipeline (headless)** | normalizer (streak deltas), deduper, GEQ + journal, buckets/windows, modes A-F, combos, mapping tiers/claims, limiter, PAQ, Super Attack controller, simulator source | **All 10 required test scenarios + Super Attack scenarios pass** with virtual time + recorded real fixtures |
-| **4. Runtime + Game view** | HTTP/WS server, snapshot/delta, game client (playable with mouse), control panel (connect TikTok, queue controls, event log) | Playable on stream with simulator and real TikTok |
+| **0. Spikes (1-2 wks)** ✅ passed 2026-12-18 | (a) connect `tiktok-live-connector` to a real LIVE, plus LIVE Studio Link-source checks (§14.3a), record gift events incl. streaks to a fixture file; (b) DOM card view + 20 animated cards in Edge/WebView2, measure CPU/GPU/RAM; (c) `sharp` on Windows; (d) pin versions | Measured numbers, recorded real gift fixtures, go/no-go on stack |
+| **1. Foundations** ✅ passed 2026-12-18 (`run.bat check` green on Windows) | npm-workspaces monorepo (`packages/shared`, `schema`, `protocol`), schema package + migrations skeleton, logger, clock, ids, protocol, CI on Windows | Lint/type/test green on Windows |
+| **2. Engine (headless)** ✅ code done 2026-12-18, see [ENGINE.md](./ENGINE.md) | solo-balanced (D1); effect interpreter, statuses, cards, deck piles, combat loop, monster intents/phases, map generator, rooms (shop/event/rest/treasure), run flow, trigger points; starter content in JSON | A full run can be played via tests/CLI; deterministic replay |
+| **3. Gift pipeline (headless)** ✅ code done 2026-12-18, see [GIFT_PIPELINE.md](./GIFT_PIPELINE.md) | normalizer (streak deltas), deduper, GEQ + journal, buckets/windows, modes A-F, combos, mapping tiers/claims, limiter, PAQ, Super Attack controller, simulator source | **All 10 required test scenarios + Super Attack scenarios pass** with virtual time + recorded real fixtures |
+| **4. Runtime + Game view** 🟡 gameplay part done 2026-12-18, see [GAME_VIEW.md](./GAME_VIEW.md); gift sim UI, Super Attack controls, TikTok connect + animations held for later (owner) | HTTP/WS server, snapshot/delta, game client (playable with mouse), control panel (connect TikTok, queue controls, event log) | Playable on stream with simulator and real TikTok |
 | **5. Leaderboard + overlays** | ledger/CSV/atomic writes/rebuild, 5 MVP overlays + all-queues, in-game overlay layout | Overlays working in **TikTok LIVE Studio** (Link source or in-game fallback), CSV survives kill -9 |
 | **— MVP release (internal) —** | | |
 | **6. Studio core** | project manager, asset library + optimization pipeline, validator, Build for Live, import/export `.tcgpack` | Non-programmer can swap all art and rebuild |

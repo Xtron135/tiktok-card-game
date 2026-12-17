@@ -11,7 +11,7 @@ Verified on 2026-12-17.
 |---|---|---|
 | Platform | **Windows 10/11** only | Owner decision D7. |
 | Node.js | **24 LTS** (latest 24.x) | Maintenance LTS until April 2028. Spikes also run on Node 22. Node 26 LTS to be evaluated in 2027. |
-| npm | the one bundled with Node 24 | Spikes use npm (no extra install). Phase 1 moves the real app to a pnpm workspace (proposal §4). |
+| npm | the one bundled with Node 24 | Spikes and the app both use npm. The app is an **npm workspaces** monorepo (`packages/*`), not pnpm: corepack (which shipped pnpm) is removed from Node 25+, so npm avoids an extra tool for the host. |
 
 ## Phase 0 spikes (`spikes/package.json`, `spikes/package-lock.json`)
 
@@ -21,6 +21,34 @@ Verified on 2026-12-17.
 | `ws` | **8.23.2** | 2026-12-09 | WebSocket server. Matches the connector's own `^8.23.2` range, so only one copy is installed. 8.23.3 is 1 day old, not taken yet. |
 | `sharp` | **0.35.6** | 2026-11-28 | libvips 8.18.8. Prebuilt Windows x64/ARM64 binaries via optional dependencies (`npm ci` installs only the one for your PC; the lockfile also lists other platforms' packages, that is normal and they are never downloaded on Windows). |
 
-## Planned for Phase 1 (to be pinned when the monorepo is created)
+## Phase 1 app monorepo (root `package.json`, `package-lock.json`)
 
-TypeScript, pnpm, Svelte 5, Vite, Vitest, Zod. Tauri 2 (current 2.13.1) is only added in Phase 10.
+| Package | Pinned | Used by | Notes |
+|---|---|---|---|
+| `typescript` | **6.0.3** | root (dev) | Type checking only (`tsc --noEmit`, strict). 7.x (the native Go port) is skipped for now: newer and its API/plugin story is still settling. |
+| `vitest` | **5.1.2** | root (dev) | Unit tests (`npm test`). |
+| `@types/node` | **24.19.5** | root (dev) | Matches Node 24 LTS. |
+| `zod` | **4.6.7** | `@tcg/schema`, `@tcg/protocol` | Runtime validation of project files, gift events and WS messages. |
+
+No build step: Node 24 runs `.ts` files directly (native type stripping), so the tsconfig uses `erasableSyntaxOnly` + `allowImportingTsExtensions` (no enums/namespaces/parameter properties). Lint for now = `tsc` strict; ESLint may be added later.
+
+Phase 2 (engine) added **no new dependencies**: `@tcg/engine-core` and `@tcg/mode-roguelike` only use Zod and the Phase 1 packages.
+
+Phase 3 (gift pipeline) added **no new dependencies** either: `@tcg/gift-pipeline` uses Zod, `@tcg/shared` and the engine packages.
+
+### Phase 4 (runtime server + game view)
+
+| Package | Pinned | Released | Used by | Notes |
+|---|---|---|---|---|
+| `ws` | **8.23.2** | 2026-12-09 | `@tcg/runtime` | Same version as the spikes and tiktok-live-connector, so only one copy. |
+| `@types/ws` | **8.18.2** | 2026-09-29 | `@tcg/runtime` (dev) | |
+| `svelte` | **5.60.1** | 2026-12-03 | `@tcg/game-client` (dev) | UI framework (D6). 5.61.x is newer than two weeks, so not taken yet. |
+| `@sveltejs/vite-plugin-svelte` | **7.3.3** | 2026-12-03 | `@tcg/game-client` (dev) | Needs Vite 8. |
+| `vite` | **8.4.4** | 2026-12-15 | `@tcg/game-client` (dev) | Exception to the 2-week rule: it is the exact copy Vitest 5.1.2 already installs, so it adds nothing new. Builds the client to `packages/game-client/dist` (git-ignored). |
+| `svelte-check` | **4.7.9** | 2026-11-30 | `@tcg/game-client` (dev) | Type-checks `.svelte` files in `run.bat check`. |
+
+The client is built on your PC by `run.bat game` (about 1 second). The built files are not committed.
+
+## Planned for later phases
+
+Tauri 2 (current 2.13.1) is only added in Phase 10.

@@ -1,0 +1,1011 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "moss_slime",
+      "name": "Moss Slime",
+      "category": "normal",
+      "maxHp": {
+        "min": 11,
+        "max": 15
+      },
+      "intents": [
+        {
+          "id": "tackle",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 5,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "spit",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 3,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "weak",
+              "stacks": 1,
+              "target": "player"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "weightedRandom",
+            "options": [
+              {
+                "intent": "tackle",
+                "weight": 2,
+                "maxInARow": 2
+              },
+              {
+                "intent": "spit",
+                "weight": 1,
+                "maxInARow": 1
+              }
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 10,
+          "max": 18
+        }
+      },
+      "pools": [
+        "act1_minion"
+      ]
+    },
+    {
+      "id": "cave_bat",
+      "name": "Cave Bat",
+      "category": "normal",
+      "maxHp": {
+        "min": 8,
+        "max": 11
+      },
+      "intents": [
+        {
+          "id": "bite",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 3,
+              "target": "player",
+              "hits": 2
+            }
+          ]
+        },
+        {
+          "id": "flutter",
+          "display": "defend",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 5,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "bite",
+              "bite",
+              "flutter"
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 10,
+          "max": 18
+        }
+      }
+    },
+    {
+      "id": "thorn_beetle",
+      "name": "Thorn Beetle",
+      "category": "normal",
+      "maxHp": {
+        "min": 20,
+        "max": 24
+      },
+      "intents": [
+        {
+          "id": "pinch",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 7,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "harden",
+          "display": "buff",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 6,
+              "target": "self"
+            },
+            {
+              "op": "applyStatus",
+              "status": "strength",
+              "stacks": 1,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "weightedRandom",
+            "options": [
+              {
+                "intent": "pinch",
+                "weight": 3,
+                "maxInARow": 2
+              },
+              {
+                "intent": "harden",
+                "weight": 2,
+                "maxInARow": 1
+              }
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 10,
+          "max": 18
+        }
+      }
+    },
+    {
+      "id": "jungle_bandit",
+      "name": "Jungle Bandit",
+      "category": "normal",
+      "maxHp": {
+        "min": 26,
+        "max": 30
+      },
+      "intents": [
+        {
+          "id": "hack",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 8,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "regroup",
+          "display": "buff",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 6,
+              "target": "self"
+            },
+            {
+              "op": "applyStatus",
+              "status": "strength",
+              "stacks": 2,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "hack",
+              "hack",
+              "regroup"
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 15,
+          "max": 25
+        }
+      }
+    },
+    {
+      "id": "toxic_toad",
+      "name": "Toxic Toad",
+      "category": "normal",
+      "maxHp": {
+        "min": 18,
+        "max": 22
+      },
+      "intents": [
+        {
+          "id": "spit",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 2,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "poison",
+              "stacks": 3,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "slam",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 7,
+              "target": "player"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "spit",
+              "slam"
+            ],
+            "loopFrom": 0
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 10,
+          "max": 18
+        }
+      }
+    },
+    {
+      "id": "stone_guardian",
+      "name": "Stone Guardian",
+      "category": "elite",
+      "maxHp": {
+        "min": 62,
+        "max": 68
+      },
+      "intents": [
+        {
+          "id": "smash",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 14,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "fortify",
+          "display": "buff",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 12,
+              "target": "self"
+            },
+            {
+              "op": "applyStatus",
+              "status": "strength",
+              "stacks": 2,
+              "target": "self"
+            }
+          ]
+        },
+        {
+          "id": "double_fist",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 6,
+              "target": "player",
+              "hits": 2
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "smash",
+              "fortify",
+              "double_fist"
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 30,
+          "max": 40
+        }
+      }
+    },
+    {
+      "id": "shadow_tiger",
+      "name": "Shadow Tiger",
+      "category": "elite",
+      "maxHp": {
+        "min": 52,
+        "max": 58
+      },
+      "intents": [
+        {
+          "id": "maul",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 11,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "pounce",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 5,
+              "target": "player",
+              "hits": 3
+            }
+          ]
+        },
+        {
+          "id": "roar",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "applyStatus",
+              "status": "vulnerable",
+              "stacks": 2,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "strength",
+              "stacks": 2,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "weightedRandom",
+            "options": [
+              {
+                "intent": "maul",
+                "weight": 3,
+                "maxInARow": 2
+              },
+              {
+                "intent": "pounce",
+                "weight": 2,
+                "maxInARow": 1
+              },
+              {
+                "intent": "roar",
+                "weight": 1,
+                "maxInARow": 1
+              }
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 30,
+          "max": 40
+        }
+      }
+    },
+    {
+      "id": "forest_warden",
+      "name": "Penunggu Hutan",
+      "category": "boss",
+      "maxHp": 130,
+      "intents": [
+        {
+          "id": "root_slam",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 12,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "entangle",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 6,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "weak",
+              "stacks": 2,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "grow",
+          "display": "buff",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 15,
+              "target": "self"
+            },
+            {
+              "op": "applyStatus",
+              "status": "strength",
+              "stacks": 2,
+              "target": "self"
+            }
+          ]
+        },
+        {
+          "id": "fury",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 17,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "storm",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 7,
+              "target": "player",
+              "hits": 3
+            }
+          ]
+        },
+        {
+          "id": "regrow",
+          "display": "buff",
+          "effects": [
+            {
+              "op": "heal",
+              "amount": 10,
+              "target": "self"
+            },
+            {
+              "op": "gainBlock",
+              "amount": 10,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "calm",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "root_slam",
+              "entangle",
+              "grow"
+            ]
+          }
+        },
+        {
+          "id": "rage",
+          "pattern": {
+            "type": "weightedRandom",
+            "options": [
+              {
+                "intent": "fury",
+                "weight": 3,
+                "maxInARow": 1
+              },
+              {
+                "intent": "storm",
+                "weight": 3,
+                "maxInARow": 2
+              },
+              {
+                "intent": "regrow",
+                "weight": 2,
+                "maxInARow": 1
+              }
+            ]
+          },
+          "enterWhen": {
+            "hpBelowPercent": 50,
+            "of": "self"
+          },
+          "onEnter": [
+            {
+              "op": "applyStatus",
+              "status": "strength",
+              "stacks": 2,
+              "target": "self"
+            },
+            {
+              "op": "removeStatus",
+              "status": "allDebuffs",
+              "target": "self"
+            },
+            {
+              "op": "spawnMonster",
+              "monster": "moss_slime",
+              "maxOnField": 3
+            }
+          ]
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 90,
+          "max": 110
+        }
+      },
+      "giftProtection": {
+        "damageResistancePercent": 25,
+        "immuneToExecute": true,
+        "maxGiftDamagePerTurn": 40
+      }
+    },
+    {
+      "id": "cave_spider",
+      "name": "Cave Spider",
+      "category": "normal",
+      "maxHp": {
+        "min": 22,
+        "max": 26
+      },
+      "intents": [
+        {
+          "id": "bite",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 5,
+              "target": "player",
+              "hits": 2
+            }
+          ]
+        },
+        {
+          "id": "web",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "applyStatus",
+              "status": "frail",
+              "stacks": 2,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "weak",
+              "stacks": 1,
+              "target": "player"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "weightedRandom",
+            "options": [
+              {
+                "intent": "bite",
+                "weight": 3,
+                "maxInARow": 2
+              },
+              {
+                "intent": "web",
+                "weight": 1,
+                "maxInARow": 1
+              }
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 15,
+          "max": 25
+        }
+      }
+    },
+    {
+      "id": "crystal_golem",
+      "name": "Crystal Golem",
+      "category": "normal",
+      "maxHp": {
+        "min": 40,
+        "max": 46
+      },
+      "intents": [
+        {
+          "id": "crush",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 13,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "shine",
+          "display": "defend",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 14,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "crush",
+              "shine"
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 20,
+          "max": 30
+        }
+      },
+      "startingStatuses": [
+        {
+          "status": "thorny_hide",
+          "stacks": 2
+        }
+      ]
+    },
+    {
+      "id": "hex_shaman",
+      "name": "Hex Shaman",
+      "category": "normal",
+      "maxHp": {
+        "min": 34,
+        "max": 38
+      },
+      "intents": [
+        {
+          "id": "chant",
+          "display": "buff",
+          "effects": [
+            {
+              "op": "applyStatus",
+              "status": "ritual",
+              "stacks": 2,
+              "target": "self"
+            }
+          ]
+        },
+        {
+          "id": "hex_bolt",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 7,
+              "target": "player"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "chant",
+              "hex_bolt"
+            ],
+            "loopFrom": 1
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 20,
+          "max": 30
+        }
+      }
+    },
+    {
+      "id": "cave_lurker",
+      "name": "Cave Lurker",
+      "category": "elite",
+      "maxHp": {
+        "min": 80,
+        "max": 88
+      },
+      "intents": [
+        {
+          "id": "ambush",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 9,
+              "target": "player",
+              "hits": 2
+            }
+          ]
+        },
+        {
+          "id": "drain",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 8,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "vulnerable",
+              "stacks": 2,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "lurk",
+          "display": "defend",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 16,
+              "target": "self"
+            },
+            {
+              "op": "applyStatus",
+              "status": "strength",
+              "stacks": 2,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "weightedRandom",
+            "options": [
+              {
+                "intent": "ambush",
+                "weight": 2,
+                "maxInARow": 1
+              },
+              {
+                "intent": "drain",
+                "weight": 2,
+                "maxInARow": 1
+              },
+              {
+                "intent": "lurk",
+                "weight": 1,
+                "maxInARow": 1
+              }
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 35,
+          "max": 45
+        }
+      }
+    },
+    {
+      "id": "crystal_wyrm",
+      "name": "Crystal Wyrm",
+      "category": "boss",
+      "maxHp": 190,
+      "intents": [
+        {
+          "id": "tail",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 14,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "shard_rain",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 5,
+              "target": "player",
+              "hits": 4
+            }
+          ]
+        },
+        {
+          "id": "harden",
+          "display": "defend",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 25,
+              "target": "self"
+            }
+          ]
+        },
+        {
+          "id": "roar",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "applyStatus",
+              "status": "vulnerable",
+              "stacks": 2,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "weak",
+              "stacks": 2,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "breath",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 28,
+              "target": "player"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "p1",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "tail",
+              "shard_rain",
+              "harden",
+              "roar"
+            ]
+          }
+        },
+        {
+          "id": "p2",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "breath",
+              "shard_rain",
+              "harden"
+            ],
+            "loopFrom": 0
+          },
+          "enterWhen": {
+            "hpBelowPercent": 40,
+            "of": "self"
+          },
+          "onEnter": [
+            {
+              "op": "applyStatus",
+              "status": "strength",
+              "stacks": 4,
+              "target": "self"
+            },
+            {
+              "op": "gainBlock",
+              "amount": 20,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 120,
+          "max": 140
+        }
+      },
+      "giftProtection": {
+        "damageResistancePercent": 25,
+        "immuneToExecute": true,
+        "maxGiftDamagePerTurn": 50
+      }
+    }
+  ]
+}

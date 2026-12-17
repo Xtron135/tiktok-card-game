@@ -1,0 +1,24 @@
+{
+  "name": "@tcg/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./view": "./src/view.ts",
+    "./server": "./src/server.ts"
+  },
+  "dependencies": {
+    "@tcg/engine-core": "0.1.0",
+    "@tcg/gift-pipeline": "0.1.0",
+    "@tcg/mode-roguelike": "0.1.0",
+    "@tcg/protocol": "0.1.0",
+    "@tcg/schema": "0.1.0",
+    "@tcg/shared": "0.1.0",
+    "ws": "8.23.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2"
+  }
+}
