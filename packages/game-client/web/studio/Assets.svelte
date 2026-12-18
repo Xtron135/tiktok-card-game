@@ -2,6 +2,7 @@
   import { act, call, toast, type AssetView, type ProjectSummary } from './api.svelte.ts';
   import { aiDraft } from './ai.svelte.ts';
   let { project, categories, onmore }: { project: ProjectSummary; categories: string[]; onmore?: () => void } = $props();
+  function useAsRef(a: AssetView) { aiDraft.value = { prompt: '', category: a.category, shape: a.ai?.shape ?? (a.height > a.width * 1.15 ? 'portrait' : a.width > a.height * 1.15 ? 'landscape' : 'square'), parent: a.id, ref: { ref: { asset: a.id }, url: `/api/projects/${project.id}/assets/${a.id}/thumb?v=${a.updatedAt}`, label: a.name } }; onmore?.(); }
   function moreLike(a: AssetView) { if (!a.ai) return; aiDraft.value = { prompt: a.ai.prompt, category: a.category, shape: a.ai.shape, parent: a.id }; onmore?.(); }
   let assets = $state<AssetView[]>([]);
   let filter = $state('all');
@@ -98,6 +99,7 @@
         <div class="aibox small"><b>🤖 AI image</b> · {sel.ai.provider} · {sel.ai.model} · seed {sel.ai.seed}<br /><i>{sel.ai.prompt}</i>{#if sel.ai.parent}<br />more like {sel.ai.parent}{/if}
           <button class="primary" onclick={() => moreLike(sel!)}>✨ More like this</button></div>
       {/if}
+      <button onclick={() => useAsRef(sel!)} title="Open AI art with this image as reference: new poses of the same character">🎯 Use as AI reference</button>
       <p class="small">{sel.usedBy.length ? `Used by: ${sel.usedBy.join(', ')}` : 'Not used yet (assign it in the Art tab).'}</p>
       <div class="row">
         <button class="primary" onclick={save}>Save</button>

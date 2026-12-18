@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { act, call, toast, type ProjectSummary } from './api.svelte.ts';
-  import { aiDraft, loadPuter, money, puterError, puterGenerate, puterUsage, type AiSettings, type AiStyle, type Job, type Usage } from './ai.svelte.ts';
+  import { aiDraft, loadPuter, money, type RefPick, puterError, puterGenerate, puterUsage, type AiSettings, type AiStyle, type Job, type Usage } from './ai.svelte.ts';
   let { project, categories }: { project: ProjectSummary; categories: string[] } = $props();
 
   let s = $state<AiSettings | null>(null);
@@ -39,6 +39,8 @@
   let useStyle = $state(true);
   let parent = $state<string | undefined>(undefined);
   let keepNames = $state<Record<string, string>>({});
+  let refSel = $state<RefPick | null>(null);
+  let refStrength = $state(0.6);
 
   async function loadAll() {
     const [a, b, c, d] = await Promise.all([
@@ -53,7 +55,7 @@
   }
   onMount(() => {
     const d = aiDraft.value;
-    if (d) { prompt = d.prompt; category = d.category; shape = (d.shape as typeof shape) || 'square'; parent = d.parent; seed = ''; aiDraft.value = null; }
+    if (d) { prompt = d.prompt; category = d.category; shape = (d.shape as typeof shape) || 'square'; parent = d.parent; seed = ''; if (d.ref) { refSel = d.ref; if (!d.prompt) prompt = ''; } aiDraft.value = null; }
   });
   $effect(() => { void project.id; untrack(() => void loadAll()); });
 
@@ -113,10 +115,10 @@
   }
   const full = $derived.by(() => {
     const subj = prompt.trim() || '…';
-    if (!useStyle || !style) return subj;
+    if (!useStyle || !style) return (refSel ? 'Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). ' : '') + subj;
     const t = style.templates[category] ?? '{subject}';
     const body = t.includes('{subject}') ? t.replaceAll('{subject}', subj) : `${subj}, ${t}`;
-    return [body, style.style.trim()].filter(Boolean).join('. ');
+    return (refSel ? 'Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). ' : '') + [body, style.style.trim()].filter(Boolean).join('. ');
   });
 
   // ---- generate
@@ -128,7 +130,7 @@
     try {
       const sd = over.seed !== undefined ? over.seed : seed.trim() ? Number(seed) : undefined;
       const par = 'parent' in over ? over.parent : parent;
-      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}) };
+      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), ...(refSel ? { ref: refSel.ref, refStrength } : {}) };
       progress = s.provider === 'comfyui' ? 'ComfyUI is drawing… (first image after starting ComfyUI is slower)' : 'Making the image… (10–60 s)';
       let job = await call<Job>('POST', `projects/${project.id}/ai/generate`, body);
       if (job.status === 'waiting' && job.provider === 'puter') {
@@ -155,6 +157,12 @@
     if (r) { toast.show(`Kept as "${r.name}" in Assets (${j.category}). Assign it in the Art tab.`); await refreshHistory(); }
   }
   function reuse(j: Job) { prompt = j.prompt; category = j.category; shape = j.shape; seed = String(j.seed); useStyle = j.useStyle; parent = j.parent; window.scrollTo({ top: 0, behavior: 'smooth' }); toast.show('Prompt and seed copied to the form'); }
+  function useRef(j: Job, i: number) {
+    refSel = { ref: { job: j.id, i }, url: `/api/ai/jobs/${j.id}/${i}`, label: `${j.prompt.slice(0, 40)}${j.prompt.length > 40 ? '…' : ''} #${i + 1}` };
+    category = j.category; shape = j.shape; prompt = ''; seed = ''; parent = j.images.find((x) => x.i === i)?.keptAs;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    toast.show('Reference set. Now describe the new pose or scene.');
+  }
   function more(j: Job, i?: number) { void generate({ prompt: j.prompt, category: j.category, shape: j.shape, seed: undefined, parent: i !== undefined ? j.images.find((x) => x.i === i)?.keptAs ?? j.parent : j.parent }); }
   const when = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const PROVIDERS = [
@@ -248,6 +256,22 @@
   {#if s.enabled && style}
     <section class="card">
       <h2>✍ Make images</h2>
+      {#if refSel}
+        <div class="refbox">
+          <img src={refSel.url} alt="reference" />
+          <div>
+            <b>🎯 Reference: {refSel.label}</b>
+            <p class="small">New images keep <b>this character / design</b>. In "What to draw", describe only what changes, e.g. <i>same character kneeling and casting a spell</i> or <i>close-up portrait, angry face</i>.</p>
+            {#if s.provider === 'comfyui'}
+              <label class="inline">How much may change <input type="range" min="0.3" max="0.95" step="0.05" bind:value={refStrength} /> {Math.round(refStrength * 100)}%</label>
+              <p class="small muted">Low = small tweaks (same pose), high = new pose but less alike. ComfyUI copies the picture, not the character, so big pose changes are hard; Puter or OpenRouter with a Gemini image model keep the character best.</p>
+            {:else}
+              <p class="small muted">Works best with models made for this: <b>{s.provider === 'puter' ? 'gemini-3.1-flash-image' : 'google/gemini-2.5-flash-image'}</b> (Nano Banana) or GPT Image. Some models ignore the reference.</p>
+            {/if}
+            <button class="small-btn" onclick={() => (refSel = null)}>✕ Remove reference</button>
+          </div>
+        </div>
+      {/if}
       {#if parent}<p class="small">More like asset <b>{parent}</b> (same idea, new seed). <button class="link" onclick={() => (parent = undefined)}>clear</button></p>{/if}
       <label>What to draw<textarea rows="2" placeholder="e.g. a tiger spirit with glowing green stripes" bind:value={prompt}></textarea></label>
       <div class="row">
@@ -286,6 +310,7 @@
           <div class="meta">
             <b>{j.prompt}</b>
             <small>{when(j.at)} · {j.provider} · {j.model} · seed {j.seed} · {j.category} · {j.shape}{j.ms ? ` · ${Math.round(j.ms / 1000)}s` : ''}{j.parent ? ` · more like ${j.parent}` : ''}</small>
+            {#if j.ref}<small class="refline"><img src="/api/ai/jobs/{j.id}/ref" alt="" /> 🎯 from {j.ref.from}{j.provider === 'comfyui' ? ` · change ${Math.round(j.ref.strength * 100)}%` : ''}</small>{/if}
             {#if j.status === 'error'}<small class="bad">⚠ {j.error}</small>{:else if j.status === 'waiting'}<small class="muted">not finished</small>{/if}
             <div class="row"><button class="small-btn" onclick={() => reuse(j)}>Use again</button>{#if s.enabled}<button class="small-btn" disabled={busy || !ready} onclick={() => more(j)}>More like this</button>{/if}</div>
           </div>
@@ -293,6 +318,7 @@
             {#each j.images as im (im.i)}
               <figure>
                 <a href="/api/ai/jobs/{j.id}/{im.i}" target="_blank"><img src="/api/ai/jobs/{j.id}/{im.i}" alt="" loading="lazy" /></a>
+                {#if s.enabled}<button class="small-btn refbtn" title="Make new images of this same character / design" onclick={() => useRef(j, im.i)}>🎯 Use as reference</button>{/if}
                 {#if im.keptAs}<figcaption class="okc">✔ kept: {im.keptAs}</figcaption>
                 {:else}<figcaption><input placeholder="name" bind:value={keepNames[`${j.id}/${im.i}`]} /><button class="primary small-btn" onclick={() => keep(j, im.i)}>Keep</button></figcaption>{/if}
               </figure>
@@ -325,6 +351,11 @@
   figcaption { display: flex; gap: 4px; font-size: 12px; } figcaption input { flex: 1; min-width: 0; font-size: 12px; }
   .small-btn { font-size: 12px; padding: 3px 8px; }
   details summary { cursor: pointer; }
+  .refbox { display: flex; gap: 12px; align-items: flex-start; background: #1b2030; border: 1px solid #ffd75e66; border-radius: 10px; padding: 10px; margin: 6px 0 10px; }
+  .refbox img { width: 110px; height: 110px; object-fit: contain; background: #0d0f14; border-radius: 8px; flex: none; }
+  .refbox > div { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .refline { display: flex; align-items: center; gap: 6px; color: #e0c070 !important; } .refline img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
+  .refbtn { width: 100%; }
   .usage { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: #161b28; border: 1px solid #2f3850; border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
   .usage a { color: #9fc0f0; }
   .bar { width: 180px; height: 8px; background: #2a3142; border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; background: #5fc07a; }

@@ -17,6 +17,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { z } from 'zod';
 import { AssetLibrary, CATEGORIES, type AssetCategory, type AssetMeta } from './assets.ts';
 import { readJson, StudioError, writeJson } from './projects.ts';
@@ -124,7 +125,10 @@ export function shapeSize(shape: Shape, base = 1024): { width: number; height: n
 
 // ---------------------------------------------------------------- providers
 
-export type GenRequest = { prompt: string; negative: string; shape: Shape; n: number; seed: number; transparent: boolean };
+/** `ref`: a reference image (PNG) to keep the same character/design; `strength` = how much ComfyUI may change it (0.3-0.95). */
+export type GenRequest = { prompt: string; negative: string; shape: Shape; n: number; seed: number; transparent: boolean; ref?: Uint8Array | undefined; strength?: number | undefined };
+export const REF_HINT = 'Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). ';
+const dataUrl = (png: Uint8Array) => `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
 export type GenImage = { data: Uint8Array };
 export type GenResult = { images: GenImage[]; model: string };
 type Fetch = typeof fetch;
@@ -199,6 +203,7 @@ export class OpenRouterProvider implements ImageProvider {
     const body: Record<string, unknown> = { model: this.o.model, prompt: req.negative ? `${req.prompt}\n\nAvoid: ${req.negative}` : req.prompt, n: req.n, aspect_ratio: shapeSize(req.shape).aspect, seed: req.seed, output_format: 'png', response_format: 'b64_json' };
     if (this.o.quality && this.o.quality !== 'auto') body.quality = this.o.quality;
     if (req.transparent) body.background = 'transparent';
+    if (req.ref) body.input_references = [{ type: 'image_url', image_url: { url: dataUrl(req.ref) } }];
     const r = await this.#f(`${this.#base}/api/v1/images`, { method: 'POST', headers: { authorization: `Bearer ${this.#key()}`, 'content-type': 'application/json', 'x-title': 'TikTok Card Game Studio' }, body: JSON.stringify(body), signal: signal ?? AbortSignal.timeout(180_000) });
     if (r.status === 401) throw new StudioError('OpenRouter login expired. Press "Login with OpenRouter" again.', 409);
     if (r.status === 402) throw new StudioError('Not enough OpenRouter credits. Top up at openrouter.ai.', 402);
@@ -215,7 +220,21 @@ export class OpenRouterProvider implements ImageProvider {
 }
 
 /** ComfyUI API-format txt2img graph (default nodes only). */
-export function defaultWorkflow(o: { checkpoint: string; prompt: string; negative: string; seed: number; width: number; height: number; n: number; steps: number; cfg: number; sampler: string; scheduler: string }): Record<string, unknown> {
+export function defaultWorkflow(o: { checkpoint: string; prompt: string; negative: string; seed: number; width: number; height: number; n: number; steps: number; cfg: number; sampler: string; scheduler: string; refImage?: string | undefined; denoise?: number | undefined }): Record<string, unknown> {
+  if (o.refImage) {
+    // img2img: start from the reference (uploaded to ComfyUI's input folder) instead of an empty latent
+    return {
+      '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: o.checkpoint } },
+      '10': { class_type: 'LoadImage', inputs: { image: o.refImage } },
+      '11': { class_type: 'VAEEncode', inputs: { pixels: ['10', 0], vae: ['4', 2] } },
+      '12': { class_type: 'RepeatLatentBatch', inputs: { samples: ['11', 0], amount: o.n } },
+      '6': { class_type: 'CLIPTextEncode', inputs: { text: o.prompt, clip: ['4', 1] } },
+      '7': { class_type: 'CLIPTextEncode', inputs: { text: o.negative, clip: ['4', 1] } },
+      '3': { class_type: 'KSampler', inputs: { seed: o.seed, steps: o.steps, cfg: o.cfg, sampler_name: o.sampler, scheduler: o.scheduler, denoise: o.denoise ?? 0.6, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['12', 0] } },
+      '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
+      '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'tcg', images: ['8', 0] } },
+    };
+  }
   return {
     '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: o.checkpoint } },
     '5': { class_type: 'EmptyLatentImage', inputs: { width: o.width, height: o.height, batch_size: o.n } },
@@ -281,9 +300,24 @@ export class ComfyUIProvider implements ImageProvider {
     let checkpoint = this.o.checkpoint;
     if (!this.o.workflow.trim() && !checkpoint) checkpoint = (await this.checkpoints())[0] ?? '';
     if (!this.o.workflow.trim() && !checkpoint) throw new StudioError('ComfyUI has no checkpoint models. Put one in ComfyUI/models/checkpoints first.', 409);
+    let refImage: string | undefined;
+    if (req.ref) {
+      // resize to the output size so the result has the chosen shape, then upload to ComfyUI's input folder
+      const png = await sharp(req.ref).resize(width, height, { fit: 'cover' }).png().toBuffer();
+      const fd = new FormData();
+      fd.append('image', new Blob([new Uint8Array(png)], { type: 'image/png' }), `tcg-ref-${req.seed}.png`);
+      fd.append('overwrite', 'true');
+      let up: Response;
+      try { up = await this.#f(`${this.#base}/upload/image`, { method: 'POST', body: fd, signal: AbortSignal.timeout(30_000) }); }
+      catch { throw new StudioError(`ComfyUI not reachable at ${this.o.url}. Is it running?`, 502); }
+      if (!up.ok) throw new StudioError(`ComfyUI could not take the reference image: ${await readErr(up)}`, 502);
+      const u = await up.json() as { name?: string; subfolder?: string };
+      refImage = u.subfolder ? `${u.subfolder}/${u.name}` : u.name;
+      if (!refImage) throw new StudioError('ComfyUI did not say where it saved the reference image', 502);
+    }
     const graph = this.o.workflow.trim()
-      ? fillWorkflow(this.o.workflow, { prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n })
-      : defaultWorkflow({ checkpoint, prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, steps: this.o.steps, cfg: this.o.cfg, sampler: this.o.sampler, scheduler: this.o.scheduler });
+      ? fillWorkflow(this.o.workflow, { prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, ref_image: refImage ?? '', denoise: req.strength ?? 0.6 })
+      : defaultWorkflow({ checkpoint, prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, steps: this.o.steps, cfg: this.o.cfg, sampler: this.o.sampler, scheduler: this.o.scheduler, refImage, denoise: req.strength });
     let r: Response;
     try { r = await this.#f(`${this.#base}/prompt`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: 'tcg-studio' }), signal: AbortSignal.timeout(15_000) }); }
     catch { throw new StudioError(`ComfyUI not reachable at ${this.o.url}. Is it running?`, 502); }
@@ -325,8 +359,10 @@ export type Job = {
   id: string; project: string; provider: ProviderId; model: string; status: 'waiting' | 'done' | 'error';
   prompt: string; fullPrompt: string; negative: string; category: AssetCategory; shape: Shape; n: number; seed: number;
   transparent: boolean; useStyle: boolean; at: string; ms?: number; parent?: string | undefined; error?: string; images: JobImage[];
+  /** Reference image used (saved as ref.png in the job folder). */
+  ref?: { from: string; strength: number } | undefined;
 };
-export type AiMeta = { provider: ProviderId; model: string; prompt: string; fullPrompt: string; negative: string; seed: number; shape: Shape; at: string; job: string; parent?: string | undefined };
+export type AiMeta = { provider: ProviderId; model: string; prompt: string; fullPrompt: string; negative: string; seed: number; shape: Shape; at: string; job: string; parent?: string | undefined; ref?: string | undefined };
 
 export const GenerateBody = z.object({
   prompt: z.string().trim().min(1).max(2000),
@@ -338,6 +374,10 @@ export const GenerateBody = z.object({
   useStyle: z.boolean().prefault(true),
   /** Asset id this is a variation of ("More like this"). */
   parent: z.string().max(64).optional(),
+  /** Reference image: a history image or a library asset. */
+  ref: z.union([z.object({ job: z.string().max(40), i: z.number().int().min(0).max(9) }), z.object({ asset: z.string().max(64) })]).optional(),
+  /** ComfyUI only: how much it may change the reference (0.3 = small tweaks, 0.95 = almost new). */
+  refStrength: z.number().min(0.3).max(0.95).prefault(0.6),
 });
 
 export type AiOptions = {
@@ -483,6 +523,11 @@ export class AiService {
     }
     return out;
   }
+  async refPath(id: string): Promise<string> {
+    const f = join(this.#jobDir(id), 'ref.png');
+    if (!existsSync(f)) throw new StudioError('This job has no reference image', 404);
+    return f;
+  }
   async imagePath(id: string, i: number): Promise<string> {
     const j = await this.job(id);
     const im = j.images.find((x) => x.i === i);
@@ -505,20 +550,30 @@ export class AiService {
     const style = await readStyle(projectDir);
     const now = new Date();
     const id = `${now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 17)}-${randomBytes(3).toString('hex')}`;
+    let refPng: Uint8Array | undefined;
+    let refFrom: string | undefined;
+    if (body.ref) {
+      let raw: Buffer;
+      if ('job' in body.ref) { raw = await readFile(await this.imagePath(body.ref.job, body.ref.i)); refFrom = `history ${body.ref.job} #${body.ref.i + 1}`; }
+      else { const lib = new AssetLibrary(projectDir); const m = await lib.get(body.ref.asset); raw = await readFile(lib.sourcePath(m)); refFrom = `asset ${m.id}`; }
+      refPng = new Uint8Array(await sharp(raw, { animated: false }).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).png().toBuffer());
+    }
     const model = s.provider === 'puter' ? s.puter.model : s.provider === 'openrouter' ? s.openrouter.model : (s.comfyui.workflow.trim() ? 'custom workflow' : s.comfyui.checkpoint || 'auto');
     const job: Job = {
-      id, project, provider: s.provider, model, status: 'waiting', prompt: body.prompt, fullPrompt: fullPrompt(style, body.category, body.prompt, body.useStyle),
+      id, project, provider: s.provider, model, status: 'waiting', prompt: body.prompt, fullPrompt: (refPng ? REF_HINT : '') + fullPrompt(style, body.category, body.prompt, body.useStyle),
       negative: body.useStyle ? style.negative : '', category: body.category, shape: body.shape, n: body.n, seed: body.seed ?? randomInt(0, 2_147_483_647),
       transparent: body.transparent, useStyle: body.useStyle, at: now.toISOString(), parent: body.parent, images: [],
+      ...(refFrom ? { ref: { from: refFrom, strength: body.refStrength } } : {}),
     };
     await mkdir(this.#jobDir(id), { recursive: true });
+    if (refPng) await writeFile(join(this.#jobDir(id), 'ref.png'), refPng);
     await this.#saveJob(job);
     await this.#prune();
     if (s.provider === 'puter') return job;
     this.#busy = true;
     const t0 = Date.now();
     try {
-      const r = await (await this.#provider(s)).generate({ prompt: job.fullPrompt, negative: job.negative, shape: job.shape, n: job.n, seed: job.seed, transparent: job.transparent });
+      const r = await (await this.#provider(s)).generate({ prompt: job.fullPrompt, negative: job.negative, shape: job.shape, n: job.n, seed: job.seed, transparent: job.transparent, ref: refPng, strength: job.ref?.strength });
       job.model = r.model;
       await this.#store(job, r.images.map((x) => x.data));
       job.status = 'done';
@@ -565,7 +620,7 @@ export class AiService {
     if (!im) throw new StudioError('Image not found', 404);
     const lib = new AssetLibrary(projectDir);
     const name = (opts.name?.trim() || job.prompt).slice(0, 60);
-    const ai: AiMeta = { provider: job.provider, model: job.model, prompt: job.prompt, fullPrompt: job.fullPrompt, negative: job.negative, seed: job.seed, shape: job.shape, at: job.at, job: job.id, ...(job.parent ? { parent: job.parent } : {}) };
+    const ai: AiMeta = { provider: job.provider, model: job.model, prompt: job.prompt, fullPrompt: job.fullPrompt, negative: job.negative, seed: job.seed, shape: job.shape, at: job.at, job: job.id, ...(job.parent ? { parent: job.parent } : {}), ...(job.ref ? { ref: job.ref.from } : {}) };
     const meta = await lib.import(await readFile(join(this.#jobDir(id), im.file)), `${name}.${im.file.split('.').pop()}`, opts.category ?? job.category, { name, note: `AI (${job.provider}, ${job.model}), seed ${job.seed}`, source: 'ai', ai });
     im.keptAs = meta.id;
     await this.#saveJob(job);

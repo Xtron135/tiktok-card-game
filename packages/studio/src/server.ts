@@ -100,9 +100,15 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
         const q = await json(req, z.object({ images: z.array(z.string().max(40 * 1024 * 1024)).max(4), model: z.string().max(120).optional(), error: z.string().max(2000).optional() }), 100 * 1024 * 1024);
         return send(res, 200, await ai.addImages(b, q.images, q.model, q.error));
       }
+      if (id === 'jobs' && b && c === 'ref' && m === 'GET') {
+        const data = await readFile(await ai.refPath(b));
+        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=86400' }).end(data);
+        return;
+      }
       if (id === 'jobs' && b && c && /^\d+$/.test(c) && m === 'GET') {
         const f = await ai.imagePath(b, Number(c));
-        res.writeHead(200, { 'content-type': TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'max-age=86400' }).end(await readFile(f));
+        const data = await readFile(f);
+        res.writeHead(200, { 'content-type': TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'max-age=86400' }).end(data);
         return;
       }
       throw new StudioError('Not found', 404);

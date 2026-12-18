@@ -11,12 +11,13 @@ export type JobImage = { i: number; file: string; width: number; height: number;
 export type Job = {
   id: string; project: string; provider: Provider; model: string; status: 'waiting' | 'done' | 'error'; prompt: string; fullPrompt: string;
   negative: string; category: string; shape: 'square' | 'portrait' | 'landscape'; n: number; seed: number; transparent: boolean; useStyle: boolean;
-  at: string; ms?: number; parent?: string; error?: string; images: JobImage[];
+  at: string; ms?: number; parent?: string; error?: string; images: JobImage[]; ref?: { from: string; strength: number };
 };
-export type AiAssetMeta = { provider: string; model: string; prompt: string; fullPrompt: string; negative: string; seed: number; shape: string; at: string; job: string; parent?: string };
+export type AiAssetMeta = { provider: string; model: string; prompt: string; fullPrompt: string; negative: string; seed: number; shape: string; at: string; job: string; parent?: string; ref?: string };
 
 /** Filled by "More like this" in the Assets tab; read once by the AI art tab. */
-export const aiDraft = $state<{ value: { prompt: string; category: string; shape: string; parent: string } | null }>({ value: null });
+export type RefPick = { ref: { job: string; i: number } | { asset: string }; url: string; label: string };
+export const aiDraft = $state<{ value: { prompt: string; category: string; shape: string; parent?: string; ref?: RefPick } | null }>({ value: null });
 
 // ---- Puter.js (loaded only when the user picks Puter and turns AI on)
 type PuterImage = { src: string };
@@ -44,11 +45,18 @@ const ASPECT = { square: '1:1', portrait: '2:3', landscape: '3:2' } as const;
 /** Make `n` images with Puter, one call each (Puter returns one image per call). */
 export async function puterGenerate(job: Job, model: string, quality: string, onOne?: (done: number) => void): Promise<string[]> {
   const p = await loadPuter();
+  // reference image ("same character, new pose"): Puter takes it as input_image (image-to-image)
+  let refData: string | undefined;
+  if (job.ref) {
+    const blob = await (await fetch(`/api/ai/jobs/${job.id}/ref`)).blob();
+    refData = await new Promise<string>((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => fail(new Error('Could not read the reference image')); r.readAsDataURL(blob); });
+  }
   const out: string[] = [];
   for (let k = 0; k < job.n; k++) {
     const prompt = job.negative ? `${job.fullPrompt}\n\nAvoid: ${job.negative}` : job.fullPrompt;
     const opts: Record<string, unknown> = { model, aspect_ratio: ASPECT[job.shape] };
     if (quality && quality !== 'auto') opts.quality = quality;
+    if (refData) { opts.input_image = refData; opts.input_image_mime_type = 'image/png'; }
     const img = await p.ai.txt2img(prompt, opts);
     out.push(img.src);
     onOne?.(k + 1);

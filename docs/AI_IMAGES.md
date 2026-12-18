@@ -34,6 +34,22 @@ To make variations:
 - **More like this**, in History or on an AI asset in Assets, uses the same prompt with a new seed.
 - **Use again** copies the prompt and seed back into the form, so you can tweak them.
 
+## Same character, new pose (reference image)
+
+A new prompt makes a new character every time, even if the words are the same. To keep a character or design you like:
+
+1. Press **🎯 Use as reference** under an image in History, or select any image in **Assets** and press **🎯 Use as AI reference**.
+2. In **What to draw**, describe only what changes, for example *same character kneeling and casting a spell*, or *close-up portrait, angry face*.
+3. Press Generate. The reference image is sent with the prompt (image-to-image), and the prompt starts with "keep the exact same character design".
+
+| Provider | How it works | Tip |
+|---|---|---|
+| Puter | `input_image` on `puter.ai.txt2img` | `gemini-3.1-flash-image` (Nano Banana) or GPT Image keep the character best. |
+| OpenRouter | `input_references` on `/api/v1/images` | `google/gemini-2.5-flash-image` works well. Some models ignore references. |
+| ComfyUI | Uploads the image (`/upload/image`) and runs img2img (LoadImage, VAEEncode, KSampler with denoise). | Use the **How much may change** slider: low = small tweaks, high = new pose but less alike. img2img copies the picture rather than the character, so big pose changes are hard. In a custom workflow, use `{{ref_image}}` and `{{denoise}}`. |
+
+The reference is saved with the job (`ref.png`, shown in History). A kept image records which reference it came from (`ai.ref`).
+
 ## Project style
 
 The style is saved in `presentation/ai-style.json` inside the project, so it travels with a `.tcgpack`. It holds:
@@ -67,9 +83,9 @@ When the game is running (port 7420 answers), generation is **paused by default*
 - `POST /api/ai/openrouter/login` with body `{limitUsd?}` returns `{url}`. The callback is `GET /api/ai/openrouter/callback?code&state` on `http://localhost:7430`.
 - `GET` and `PUT /api/projects/:id/ai/style`
 - `POST /api/projects/:id/ai/generate`
-  - Body: `{prompt, category, shape, n, seed?, transparent, useStyle, parent?}`
+  - Body: `{prompt, category, shape, n, seed?, transparent, useStyle, parent?, ref?: {job, i} | {asset}, refStrength?}`
   - Puter jobs come back as `waiting`. The page then posts the images to `POST /api/ai/jobs/:job/images`.
-- `GET /api/ai/jobs/:job` and `GET /api/ai/jobs/:job/:i` (the image)
+- `GET /api/ai/jobs/:job`, `GET /api/ai/jobs/:job/:i` (the image) and `GET /api/ai/jobs/:job/ref` (the reference)
 - `POST /api/projects/:id/ai/keep` with body `{job, i, name?, category?}`
 
 Code: `packages/studio/src/ai.ts` (providers, jobs, guard), `secret.ts` (DPAPI), and `game-client/web/studio/AiArt.svelte`. Tests: `packages/studio/test/ai.test.ts`, which uses fake OpenRouter, ComfyUI and game servers.
