@@ -131,3 +131,7 @@ After saving, use **Validate & Build** → **Build for Live** so the game picks 
 | `packages/runtime/src/live-project.ts` | Which project/build the game loads |
 | `packages/game-client/web/studio/` | Studio UI (Svelte); editors in `studio/edit/` |
 | `packages/studio/test/studio.test.ts` | Tests |
+
+## AI art tab (optional)
+
+Make art from a description with Puter (login), OpenRouter (login) or a local ComfyUI. It is off by default. Kept images land in Assets with their prompt and seed. See [AI_IMAGES.md](./AI_IMAGES.md).

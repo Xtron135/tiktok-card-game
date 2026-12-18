@@ -16,6 +16,7 @@ import { exportPack, importPack } from './pack.ts';
 import { ProjectStore, StudioError, readJson } from './projects.ts';
 import { report, validateProject } from './validate.ts';
 import { readAllContent, saveContent, testRules } from './content.ts';
+import { AiService, GenerateBody, SettingsPatch, readStyle, saveStyle, type AiOptions } from './ai.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -24,7 +25,9 @@ const TYPES: Record<string, string> = {
 
 export type StudioOptions = { store: ProjectStore; staticDir: string; userdata: string; port?: number; host?: string;
   /** POST /api/app/switch ("▶ Play" button): set when started by the launcher; returns false if not possible. */
-  onSwitch?: ((to: 'game') => boolean) | undefined };
+  onSwitch?: ((to: 'game') => boolean) | undefined;
+  /** AI image plugin overrides (tests). */
+  ai?: Omit<AiOptions, 'userdata'> | undefined };
 export type RunningStudio = { server: Server; port: number; url: string; close(): Promise<void> };
 
 const local = (origin: string | undefined) => {
@@ -55,6 +58,8 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
   const store = o.store;
   const root = resolve(o.staticDir);
   const liveFile = join(o.userdata, 'settings', 'live.json');
+  const ai = new AiService({ userdata: o.userdata, ...o.ai });
+  let port = o.port ?? 7430;
   const liveProject = async (): Promise<string | null> => { try { return (await readJson<{ project?: string }>(liveFile)).project ?? null; } catch { return null; } };
 
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
@@ -66,6 +71,37 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
     if (a === 'app' && id === 'switch' && m === 'POST') {
       if (!o.onSwitch?.('game')) throw new StudioError('Start the Studio with run.bat (menu Studio) to switch to the game from here.', 409);
       return send(res, 200, { ok: true, url: 'http://127.0.0.1:7420/game.html' });
+    }
+    if (a === 'ai') {
+      if (id === 'settings' && m === 'GET') return send(res, 200, await ai.settings());
+      if (id === 'settings' && m === 'PUT') return send(res, 200, await ai.patch(await json(req, SettingsPatch, 1024 * 1024)));
+      if (id === 'test' && m === 'POST') return send(res, 200, await ai.test());
+      if (id === 'models' && m === 'GET') return send(res, 200, { models: await ai.models() });
+      if (id === 'status' && m === 'GET') return send(res, 200, { gameRunning: await ai.gameRunning() });
+      if (id === 'history' && m === 'GET') return send(res, 200, { jobs: await ai.history(url.searchParams.get('project') ?? undefined) });
+      if (id === 'openrouter' && b === 'login' && m === 'POST') return send(res, 200, { url: ai.loginUrl(`http://localhost:${port}/api/ai/openrouter/callback`) });
+      if (id === 'openrouter' && b === 'callback' && m === 'GET') {
+        const page = (title: string, msg: string, ok: boolean) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:18px system-ui;background:#0e1118;color:#e8ecf4;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center;max-width:560px"><h1>${ok ? '✅' : '⚠️'} ${title}</h1><p>${msg}</p><p><a style="color:#9fc0f0" href="http://127.0.0.1:${port}/studio.html">Back to the Studio</a></p></div>${ok ? '<script>setTimeout(()=>{try{window.close()}catch{}},2500)</script>' : ''}</body>`;
+        const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
+        try {
+          const code = url.searchParams.get('code');
+          if (!code) throw new StudioError('OpenRouter did not send a login code (login cancelled?)');
+          await ai.loginCallback(code, url.searchParams.get('state'));
+          res.writeHead(200, { 'content-type': TYPES['.html']!, 'cache-control': 'no-store' }).end(page('Logged in to OpenRouter', 'You can close this tab and go back to the Studio. The key is saved encrypted on this PC.', true));
+        } catch (e) { res.writeHead(400, { 'content-type': TYPES['.html']!, 'cache-control': 'no-store' }).end(page('Login failed', esc(e instanceof Error ? e.message : String(e)), false)); }
+        return;
+      }
+      if (id === 'jobs' && b && !c && m === 'GET') return send(res, 200, await ai.job(b));
+      if (id === 'jobs' && b && c === 'images' && m === 'POST') {
+        const q = await json(req, z.object({ images: z.array(z.string().max(40 * 1024 * 1024)).max(4), model: z.string().max(120).optional(), error: z.string().max(2000).optional() }), 100 * 1024 * 1024);
+        return send(res, 200, await ai.addImages(b, q.images, q.model, q.error));
+      }
+      if (id === 'jobs' && b && c && /^\d+$/.test(c) && m === 'GET') {
+        const f = await ai.imagePath(b, Number(c));
+        res.writeHead(200, { 'content-type': TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'max-age=86400' }).end(await readFile(f));
+        return;
+      }
+      throw new StudioError('Not found', 404);
     }
     if (a === 'projects' && !id) {
       if (m === 'GET') return send(res, 200, { projects: await store.list(), liveProject: await liveProject() });
@@ -122,6 +158,16 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
       if (c && m === 'GET') return send(res, 200, { items: await artItems(dir, c) });
       if (c && m === 'PUT') { const q = await json(req, z.object({ itemId: z.string().max(64), assetId: z.string().max(64).nullable() })); await setArt(dir, c, q.itemId, q.assetId); return send(res, 200, { ok: true }); }
     }
+    if (b === 'ai') {
+      if (c === 'style' && m === 'GET') { await store.manifest(id); return send(res, 200, await readStyle(dir)); }
+      if (c === 'style' && m === 'PUT') { await store.manifest(id); return send(res, 200, await saveStyle(dir, await json(req, z.unknown()))); }
+      if (c === 'generate' && m === 'POST') { await store.manifest(id); return send(res, 200, await ai.generate(id, dir, await json(req, GenerateBody))); }
+      if (c === 'keep' && m === 'POST') {
+        const q = await json(req, z.object({ job: z.string().max(40), i: z.number().int().min(0).max(9), name: z.string().max(100).optional(), category: z.string().max(20).optional() }));
+        await store.manifest(id);
+        return send(res, 201, await ai.keep(dir, q.job, q.i, q));
+      }
+    }
     throw new StudioError('Not found', 404);
   }
 
@@ -150,6 +196,6 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
   const host = o.host ?? '127.0.0.1';
   await new Promise<void>((ok, fail) => { server.once('error', fail); server.listen(o.port ?? 7430, host, () => { server.off('error', fail); ok(); }); });
   const addr = server.address();
-  const port = typeof addr === 'object' && addr ? addr.port : (o.port ?? 7430);
+  port = typeof addr === 'object' && addr ? addr.port : (o.port ?? 7430);
   return { server, port, url: `http://${host}:${port}`, close: () => new Promise<void>((ok) => server.close(() => ok())) };
 }

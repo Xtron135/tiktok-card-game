@@ -1,6 +1,8 @@
 <script lang="ts">
   import { act, call, toast, type AssetView, type ProjectSummary } from './api.svelte.ts';
-  let { project, categories }: { project: ProjectSummary; categories: string[] } = $props();
+  import { aiDraft } from './ai.svelte.ts';
+  let { project, categories, onmore }: { project: ProjectSummary; categories: string[]; onmore?: () => void } = $props();
+  function moreLike(a: AssetView) { if (!a.ai) return; aiDraft.value = { prompt: a.ai.prompt, category: a.category, shape: a.ai.shape, parent: a.id }; onmore?.(); }
   let assets = $state<AssetView[]>([]);
   let filter = $state('all');
   let uploadCat = $state('cards');
@@ -58,7 +60,7 @@
       {#each shown as a (a.id)}
         <button class="tile" class:on={sel?.id === a.id} onclick={() => (sel = { ...a })}>
           <img src="/api/projects/{project.id}/assets/{a.id}/thumb?v={a.updatedAt}{stamp}" alt="" loading="lazy" />
-          <b>{a.name}</b><small>{a.category} · {a.width}×{a.height}</small>
+          <b>{a.source === 'ai' ? '🤖 ' : ''}{a.name}</b><small>{a.category} · {a.width}×{a.height}</small>
           <small class:unused={!a.usedBy.length}>{a.usedBy.length ? `used ×${a.usedBy.length}` : 'unused'}{a.warnings.some((w) => w.level === 'warning') ? ' · ⚠' : ''}</small>
         </button>
       {:else}<p class="muted">No images yet.</p>{/each}
@@ -73,6 +75,10 @@
       <label>Note (source, licence…)<input bind:value={sel.note} /></label>
       <p class="small muted">{sel.width}×{sel.height} · {sel.format} · {kb(sel.bytes)} · ~{sel.decodedMB} MB in memory</p>
       {#each sel.warnings as w}<p class="small warn">{w.level === 'warning' ? '⚠' : 'ℹ'} {w.message}</p>{/each}
+      {#if sel.ai}
+        <div class="aibox small"><b>🤖 AI image</b> · {sel.ai.provider} · {sel.ai.model} · seed {sel.ai.seed}<br /><i>{sel.ai.prompt}</i>{#if sel.ai.parent}<br />more like {sel.ai.parent}{/if}
+          <button class="primary" onclick={() => moreLike(sel!)}>✨ More like this</button></div>
+      {/if}
       <p class="small">{sel.usedBy.length ? `Used by: ${sel.usedBy.join(', ')}` : 'Not used yet (assign it in the Art tab).'}</p>
       <div class="row">
         <button class="primary" onclick={save}>Save</button>
@@ -96,4 +102,5 @@
   .side { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 10px; }
   .big { width: 100%; max-height: 260px; object-fit: contain; background: #0d0f14; border-radius: 8px; }
   .small { font-size: 12px; margin: 0; } .warn { color: #f0c060; }
+  .aibox { background: #1a2030; border: 1px solid #3a4560; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; word-break: break-word; }
 </style>

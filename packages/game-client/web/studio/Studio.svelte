@@ -5,6 +5,7 @@
   import Assets from './Assets.svelte';
   import Art from './Art.svelte';
   import Build from './Build.svelte';
+  import AiArt from './AiArt.svelte';
   import Cards from './edit/Cards.svelte';
   import Monsters from './edit/Monsters.svelte';
   import Events from './edit/Events.svelte';
@@ -16,7 +17,7 @@
   let projects = $state<ProjectSummary[]>([]);
   let liveProject = $state<string | null>(null);
   let selected = $state<string | null>(null);
-  type Tab = 'overview' | 'cards' | 'monsters' | 'events' | 'dungeon' | 'rules' | 'assets' | 'art' | 'build';
+  type Tab = 'overview' | 'cards' | 'monsters' | 'events' | 'dungeon' | 'rules' | 'assets' | 'art' | 'ai' | 'build';
   let tab = $state<Tab>('overview');
   const EDIT_TABS: Tab[] = ['cards', 'monsters', 'events', 'dungeon', 'rules'];
   let pc = $state<ProjectContent | null>(null);
@@ -107,7 +108,7 @@
     {#if !online}<div class="offline">Studio server not running. Start it with run.bat (menu "Studio").</div>{/if}
     {#if cur}
       <nav>
-        {#each [['overview', 'Overview'], ['cards', 'Cards'], ['monsters', 'Monsters'], ['events', 'Events & shops'], ['dungeon', 'Dungeon'], ['rules', 'Gift rules'], ['assets', 'Assets'], ['art', 'Art'], ['build', 'Validate & Build']] as [id, label]}
+        {#each [['overview', 'Overview'], ['cards', 'Cards'], ['monsters', 'Monsters'], ['events', 'Events & shops'], ['dungeon', 'Dungeon'], ['rules', 'Gift rules'], ['assets', 'Assets'], ['art', 'Art'], ['ai', 'AI art'], ['build', 'Validate & Build']] as [id, label]}
           <button class:on={tab === id} class:dirty={id === 'cards' ? pc?.dirty.cards : id === 'monsters' ? (pc?.dirty.monsters || pc?.dirty.encounters) : id === 'events' ? (pc?.dirty.events || pc?.dirty.shops) : id === 'dungeon' ? pc?.dirty.dungeon : id === 'rules' ? pc?.dirty.gift_rules : false} onclick={() => go(id as Tab)}>{label}</button>
         {/each}
         <span class="title">{cur.name}</span>
@@ -122,7 +123,8 @@
           {:else if tab === 'events'}<Events {pc} />
           {:else if tab === 'dungeon'}<Dungeon {pc} />
           {:else}<GiftRules {pc} />{/if}
-        {:else if tab === 'assets'}<Assets project={cur} {categories} />
+        {:else if tab === 'assets'}<Assets project={cur} {categories} onmore={() => go('ai')} />
+        {:else if tab === 'ai'}<AiArt project={cur} {categories} />
         {:else if tab === 'art'}<Art project={cur} {slots} {categories} />
         {:else}<Build project={cur} live={liveProject === cur.id} onchange={() => refresh()} />{/if}
       {/key}

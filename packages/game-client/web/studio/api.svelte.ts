@@ -5,6 +5,7 @@ export type ProjectSummary = { id: string; name: string; description: string; mo
 export type AssetView = {
   id: string; name: string; category: string; width: number; height: number; bytes: number; format: string; updatedAt: string;
   usedBy: string[]; warnings: { level: string; message: string }[]; decodedMB: number; note: string;
+  source?: 'upload' | 'ai'; ai?: import('./ai.svelte.ts').AiAssetMeta;
 };
 export type BuildManifest = { buildId: string; createdAt: string; media: Record<string, unknown>; stats: Record<string, number>; warnings: number };
 export type ArtSlot = { file: string; field: string; label: string; category: string };

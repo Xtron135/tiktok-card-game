@@ -1,0 +1,291 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import { act, call, toast, type ProjectSummary } from './api.svelte.ts';
+  import { aiDraft, loadPuter, puterError, puterGenerate, type AiSettings, type AiStyle, type Job } from './ai.svelte.ts';
+  let { project, categories }: { project: ProjectSummary; categories: string[] } = $props();
+
+  let s = $state<AiSettings | null>(null);
+  let style = $state<AiStyle | null>(null);
+  let jobs = $state<Job[]>([]);
+  let gameRunning = $state(false);
+  let testMsg = $state<{ ok: boolean; message: string } | null>(null);
+  let checkpoints = $state<string[]>([]);
+  let orModels = $state<string[]>([]);
+  let puterUser = $state<string | null>(null);
+  let busy = $state(false);
+  let progress = $state('');
+  let styleDirty = $state(false);
+
+  // generate form
+  let prompt = $state('');
+  let category = $state('cards');
+  let shape = $state<'square' | 'portrait' | 'landscape'>('square');
+  let n = $state(1);
+  let seed = $state<string>('');
+  let transparent = $state(false);
+  let useStyle = $state(true);
+  let parent = $state<string | undefined>(undefined);
+  let keepNames = $state<Record<string, string>>({});
+
+  async function loadAll() {
+    const [a, b, c, d] = await Promise.all([
+      act(call<AiSettings>('GET', 'ai/settings')), act(call<AiStyle>('GET', `projects/${project.id}/ai/style`)),
+      act(call<{ jobs: Job[] }>('GET', `ai/history?project=${project.id}`)), call<{ gameRunning: boolean }>('GET', 'ai/status').catch(() => ({ gameRunning: false })),
+    ]);
+    if (a) s = a;
+    if (b) { style = b; styleDirty = false; }
+    if (c) jobs = c.jobs;
+    gameRunning = d.gameRunning;
+    if (s?.enabled && s.provider === 'puter') void checkPuter();
+  }
+  onMount(() => {
+    const d = aiDraft.value;
+    if (d) { prompt = d.prompt; category = d.category; shape = (d.shape as typeof shape) || 'square'; parent = d.parent; seed = ''; aiDraft.value = null; }
+  });
+  $effect(() => { void project.id; untrack(() => void loadAll()); });
+
+  async function patch(p: Record<string, unknown>, ok?: string) {
+    const r = await act(call<AiSettings>('PUT', 'ai/settings', p), ok);
+    if (r) s = r;
+    testMsg = null;
+    if (r?.enabled && r.provider === 'puter') void checkPuter();
+  }
+
+  // ---- Puter
+  async function checkPuter() {
+    try { const p = await loadPuter(); puterUser = p.auth.isSignedIn() ? ((await p.auth.getUser()).username ?? 'signed in') : null; }
+    catch (e) { puterUser = null; testMsg = { ok: false, message: (e as Error).message }; }
+  }
+  async function puterSignIn() {
+    try { const p = await loadPuter(); await p.auth.signIn(); await checkPuter(); if (puterUser) toast.show(`Signed in to Puter as ${puterUser}`); }
+    catch (e) { toast.show(puterError(e), true); }
+  }
+  async function puterSignOut() { try { const p = await loadPuter(); await p.auth.signOut(); } catch { /* ignore */ } puterUser = null; }
+
+  // ---- OpenRouter
+  let polling: ReturnType<typeof setInterval> | null = null;
+  async function orLogin() {
+    const r = await act(call<{ url: string }>('POST', 'ai/openrouter/login'));
+    if (!r) return;
+    window.open(r.url, '_blank');
+    toast.show('Log in on the OpenRouter page that just opened, then come back here.');
+    if (polling) clearInterval(polling);
+    const until = Date.now() + 5 * 60_000;
+    polling = setInterval(async () => {
+      const st = await call<AiSettings>('GET', 'ai/settings').catch(() => null);
+      if (st?.openrouterConnected) { s = st; toast.show('Logged in to OpenRouter ✔'); clearInterval(polling!); polling = null; }
+      else if (Date.now() > until) { clearInterval(polling!); polling = null; }
+    }, 2000);
+  }
+  onMount(() => () => { if (polling) clearInterval(polling); });
+  async function loadModels() {
+    const r = await act(call<{ models: string[] }>('GET', 'ai/models'));
+    if (!r) return;
+    if (s?.provider === 'openrouter') { orModels = r.models; toast.show(`${r.models.length} image models`); }
+    else if (s?.provider === 'comfyui') checkpoints = r.models;
+  }
+  async function test() {
+    testMsg = { ok: true, message: 'Checking…' };
+    const r = await act(call<{ ok: boolean; message: string; checkpoints?: string[] }>('POST', 'ai/test'));
+    testMsg = r ?? null;
+    if (r?.checkpoints) checkpoints = r.checkpoints;
+  }
+
+  // ---- style
+  async function saveStyle() {
+    if (!style) return;
+    const r = await act(call<AiStyle>('PUT', `projects/${project.id}/ai/style`, style), 'Style saved (it travels with the project)');
+    if (r) { style = r; styleDirty = false; }
+  }
+  const full = $derived.by(() => {
+    const subj = prompt.trim() || '…';
+    if (!useStyle || !style) return subj;
+    const t = style.templates[category] ?? '{subject}';
+    const body = t.includes('{subject}') ? t.replaceAll('{subject}', subj) : `${subj}, ${t}`;
+    return [body, style.style.trim()].filter(Boolean).join('. ');
+  });
+
+  // ---- generate
+  const ready = $derived(!!s?.enabled && (s.provider !== 'puter' || !!puterUser) && (s.provider !== 'openrouter' || s.openrouterConnected));
+  async function generate(over: Partial<{ prompt: string; category: string; shape: string; seed: number | undefined; parent: string | undefined }> = {}) {
+    if (!s || busy) return;
+    if (styleDirty && !confirm('Your style changes are not saved. Generate with the saved style?')) return;
+    busy = true; progress = 'Sending…';
+    try {
+      const sd = over.seed !== undefined ? over.seed : seed.trim() ? Number(seed) : undefined;
+      const par = 'parent' in over ? over.parent : parent;
+      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}) };
+      progress = s.provider === 'comfyui' ? 'ComfyUI is drawing… (first image after starting ComfyUI is slower)' : 'Making the image… (10–60 s)';
+      let job = await call<Job>('POST', `projects/${project.id}/ai/generate`, body);
+      if (job.status === 'waiting' && job.provider === 'puter') {
+        try {
+          const imgs = await puterGenerate(job, s.puter.model, s.puter.quality, (k) => (progress = `Puter: ${k}/${job.n} done…`));
+          progress = 'Saving…';
+          job = await call<Job>('POST', `ai/jobs/${job.id}/images`, { images: imgs, model: s.puter.model });
+        } catch (e) {
+          const msg = puterError(e);
+          await call('POST', `ai/jobs/${job.id}/images`, { images: [], error: msg }).catch(() => {});
+          throw new Error(msg);
+        }
+      }
+      jobs = [job, ...jobs.filter((j) => j.id !== job.id)];
+      toast.show(`${job.images.length} image${job.images.length > 1 ? 's' : ''} ready. Press Keep on the ones you like.`);
+    } catch (e) { toast.show((e as Error).message, true); await refreshHistory(); }
+    finally { busy = false; progress = ''; }
+  }
+  async function refreshHistory() { const c = await call<{ jobs: Job[] }>('GET', `ai/history?project=${project.id}`).catch(() => null); if (c) jobs = c.jobs; }
+  async function keep(j: Job, i: number) {
+    const k = `${j.id}/${i}`;
+    const r = await act(call<{ id: string; name: string }>('POST', `projects/${project.id}/ai/keep`, { job: j.id, i, name: keepNames[k] || j.prompt.slice(0, 60), category: j.category }));
+    if (r) { toast.show(`Kept as "${r.name}" in Assets (${j.category}). Assign it in the Art tab.`); await refreshHistory(); }
+  }
+  function reuse(j: Job) { prompt = j.prompt; category = j.category; shape = j.shape; seed = String(j.seed); useStyle = j.useStyle; parent = j.parent; window.scrollTo({ top: 0, behavior: 'smooth' }); toast.show('Prompt and seed copied to the form'); }
+  function more(j: Job, i?: number) { void generate({ prompt: j.prompt, category: j.category, shape: j.shape, seed: undefined, parent: i !== undefined ? j.images.find((x) => x.i === i)?.keptAs ?? j.parent : j.parent }); }
+  const when = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const PROVIDERS = [
+    { id: 'puter', name: 'Puter', tag: 'Login · free to start', text: 'Sign in with a Puter account (Google works). No API key. Free monthly allowance, then top up in Puter. Many models (GPT Image, Gemini, Flux).' },
+    { id: 'openrouter', name: 'OpenRouter', tag: 'Login · pay per image', text: 'Log in once; the key is saved encrypted on this PC (you never copy it). Paid from your OpenRouter credits, about 1–20 cents per image.' },
+    { id: 'comfyui', name: 'ComfyUI (local)', tag: 'Free · needs GPU', text: 'Uses ComfyUI running on this PC. No account, no internet, no cost. Needs an NVIDIA GPU (8 GB+) and a model.' },
+  ] as const;
+</script>
+
+{#if s}
+  <section class="card">
+    <div class="row head">
+      <h2>🤖 AI images <span class="muted small">(optional)</span></h2>
+      <label class="switch"><input type="checkbox" checked={s.enabled} onchange={(e) => patch({ enabled: (e.currentTarget as HTMLInputElement).checked }, (e.currentTarget as HTMLInputElement).checked ? 'AI images ON' : 'AI images OFF')} /> {s.enabled ? 'ON' : 'OFF'}</label>
+    </div>
+    <p class="small muted">Make card, monster and background art from a short description. Off by default. Your prompts are sent to the provider you pick (not for ComfyUI, which stays on this PC). Check the provider's terms before using images commercially.</p>
+    {#if s.enabled}
+      <div class="provs">
+        {#each PROVIDERS as p}
+          <button class="prov" class:on={s.provider === p.id} onclick={() => patch({ provider: p.id })}>
+            <b>{p.name}</b><span class="tag">{p.tag}</span><small>{p.text}</small>
+          </button>
+        {/each}
+      </div>
+
+      {#if s.provider === 'puter'}
+        <div class="row">
+          {#if puterUser}<span class="okc">✔ Signed in to Puter as <b>{puterUser}</b></span><button onclick={puterSignOut}>Sign out</button>
+          {:else}<button class="primary" onclick={puterSignIn}>Sign in with Puter</button><span class="small muted">A Puter window opens. Make a free account or log in with Google.</span>{/if}
+        </div>
+        <div class="row">
+          <label>Model<input list="puter-models" value={s.puter.model} onchange={(e) => patch({ puter: { model: (e.currentTarget as HTMLInputElement).value.trim() || 'gpt-image-2.6-flare' } })} /></label>
+          <datalist id="puter-models">{#each s.models.puter as m}<option value={m}></option>{/each}</datalist>
+          <label>Quality<select value={s.puter.quality} onchange={(e) => patch({ puter: { quality: (e.currentTarget as HTMLSelectElement).value } })}><option value="low">low (cheapest)</option><option value="medium">medium</option><option value="high">high</option><option value="auto">auto</option></select></label>
+        </div>
+      {:else if s.provider === 'openrouter'}
+        <div class="row">
+          {#if s.openrouterConnected}<span class="okc">✔ Logged in to OpenRouter</span><button onclick={() => patch({ openrouterKey: '' }, 'Logged out (key forgotten)')}>Log out</button><button onclick={test}>Test</button>
+          {:else}<button class="primary" onclick={orLogin}>Login with OpenRouter</button><span class="small muted">Opens openrouter.ai. Log in (Google works), press Authorize, and you are done. Add credits there to make images.</span>{/if}
+        </div>
+        <div class="row">
+          <label>Model<input list="or-models" value={s.openrouter.model} onchange={(e) => patch({ openrouter: { model: (e.currentTarget as HTMLInputElement).value.trim() || 'google/gemini-2.5-flash-image' } })} /></label>
+          <datalist id="or-models">{#each orModels.length ? orModels : s.models.openrouter as m}<option value={m}></option>{/each}</datalist>
+          <button onclick={loadModels}>Load model list</button>
+          <label>Quality<select value={s.openrouter.quality} onchange={(e) => patch({ openrouter: { quality: (e.currentTarget as HTMLSelectElement).value } })}><option value="auto">auto</option><option value="low">low (cheapest)</option><option value="medium">medium</option><option value="high">high</option></select></label>
+        </div>
+      {:else}
+        <div class="row">
+          <label>ComfyUI address<input value={s.comfyui.url} onchange={(e) => patch({ comfyui: { url: (e.currentTarget as HTMLInputElement).value.trim() } })} /></label>
+          <button onclick={test}>Test</button>
+          <label>Model (checkpoint)<select value={s.comfyui.checkpoint} onchange={(e) => patch({ comfyui: { checkpoint: (e.currentTarget as HTMLSelectElement).value } })}>
+            <option value="">(first one found)</option>{#each checkpoints as c}<option value={c}>{c}</option>{/each}{#if s.comfyui.checkpoint && !checkpoints.includes(s.comfyui.checkpoint)}<option value={s.comfyui.checkpoint}>{s.comfyui.checkpoint}</option>{/if}
+          </select></label>
+          <label>Size<select value={String(s.comfyui.base)} onchange={(e) => patch({ comfyui: { base: Number((e.currentTarget as HTMLSelectElement).value) } })}><option value="512">512 (SD 1.5)</option><option value="768">768</option><option value="1024">1024 (SDXL/Flux)</option></select></label>
+          <label>Steps<input type="number" min="1" max="150" value={s.comfyui.steps} onchange={(e) => patch({ comfyui: { steps: Number((e.currentTarget as HTMLInputElement).value) } })} /></label>
+          <label>CFG<input type="number" min="1" max="30" step="0.5" value={s.comfyui.cfg} onchange={(e) => patch({ comfyui: { cfg: Number((e.currentTarget as HTMLInputElement).value) } })} /></label>
+        </div>
+        <details><summary class="small">Advanced: my own ComfyUI workflow</summary>
+          <p class="small muted">In ComfyUI use "Export (API)", paste it here and put <code>{'{{prompt}}'}</code>, <code>{'{{negative}}'}</code>, <code>{'{{seed}}'}</code>, <code>{'{{width}}'}</code>, <code>{'{{height}}'}</code> where they belong. Leave empty to use the built-in simple workflow.</p>
+          <textarea rows="5" value={s.comfyui.workflow} onchange={(e) => patch({ comfyui: { workflow: (e.currentTarget as HTMLTextAreaElement).value } }, 'Workflow saved')}></textarea>
+        </details>
+      {/if}
+      {#if testMsg}<p class="small" class:okc={testMsg.ok} class:bad={!testMsg.ok}>{testMsg.ok ? '✔' : '⚠'} {testMsg.message}</p>{/if}
+      <label class="inline"><input type="checkbox" checked={s.allowWhileLive} onchange={(e) => patch({ allowWhileLive: (e.currentTarget as HTMLInputElement).checked })} /> Allow while the game runs (one image at a time, 15 s apart). Off = AI pauses while the game is open, so a LIVE never stutters.</label>
+      {#if gameRunning}<p class="small bad">⚠ The game is running right now{s.allowWhileLive ? '' : ': AI images are paused'}.</p>{/if}
+    {/if}
+  </section>
+
+  {#if s.enabled && style}
+    <section class="card">
+      <h2>✍ Make images</h2>
+      {#if parent}<p class="small">More like asset <b>{parent}</b> (same idea, new seed). <button class="link" onclick={() => (parent = undefined)}>clear</button></p>{/if}
+      <label>What to draw<textarea rows="2" placeholder="e.g. a tiger spirit with glowing green stripes" bind:value={prompt}></textarea></label>
+      <div class="row">
+        <label>For<select bind:value={category}>{#each categories as c}<option value={c}>{c}</option>{/each}</select></label>
+        <label>Shape<select bind:value={shape}><option value="square">square</option><option value="portrait">portrait (tall)</option><option value="landscape">landscape (wide)</option></select></label>
+        <label>How many<select bind:value={n}>{#each [1, 2, 3, 4] as k}<option value={k}>{k}</option>{/each}</select></label>
+        <label>Seed<input placeholder="random" bind:value={seed} size="10" /></label>
+        <label class="inline"><input type="checkbox" bind:checked={useStyle} /> Use project style</label>
+        {#if s.provider === 'openrouter'}<label class="inline"><input type="checkbox" bind:checked={transparent} /> Transparent background</label>{/if}
+      </div>
+      <p class="small muted full">Sent: <i>{full}</i>{useStyle && style.negative ? ` · avoid: ${style.negative}` : ''}</p>
+      <div class="row">
+        <button class="primary big" disabled={busy || !prompt.trim() || !ready} onclick={() => generate()}>{busy ? 'Working…' : '✨ Generate'}</button>
+        {#if progress}<span class="small">{progress}</span>{/if}
+        {#if !ready && !busy}<span class="small bad">{s.provider === 'puter' ? 'Sign in with Puter first.' : s.provider === 'openrouter' ? 'Login with OpenRouter first.' : ''}</span>{/if}
+      </div>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary><b>🎨 Project style</b> <span class="small muted">(added to every prompt; saved in the project, shared with .tcgpack)</span>{#if styleDirty} <span class="bad small">● unsaved</span>{/if}</summary>
+        <label>Art style<textarea rows="2" bind:value={style.style} oninput={() => (styleDirty = true)}></textarea></label>
+        <label>Avoid<input bind:value={style.negative} oninput={() => (styleDirty = true)} /></label>
+        <p class="small muted">Templates per type. <code>{'{subject}'}</code> = what you typed.</p>
+        {#each categories as c}<label>{c}<input bind:value={style.templates[c]} oninput={() => (styleDirty = true)} /></label>{/each}
+        <button class="primary" onclick={saveStyle} disabled={!styleDirty}>Save style</button>
+      </details>
+    </section>
+  {/if}
+
+  {#if jobs.length}
+    <section class="card">
+      <h2>🕘 History <span class="muted small">(last {jobs.length}; images you don't keep are cleaned up after 40 jobs)</span></h2>
+      {#each jobs as j (j.id)}
+        <div class="job">
+          <div class="meta">
+            <b>{j.prompt}</b>
+            <small>{when(j.at)} · {j.provider} · {j.model} · seed {j.seed} · {j.category} · {j.shape}{j.ms ? ` · ${Math.round(j.ms / 1000)}s` : ''}{j.parent ? ` · more like ${j.parent}` : ''}</small>
+            {#if j.status === 'error'}<small class="bad">⚠ {j.error}</small>{:else if j.status === 'waiting'}<small class="muted">not finished</small>{/if}
+            <div class="row"><button class="small-btn" onclick={() => reuse(j)}>Use again</button>{#if s.enabled}<button class="small-btn" disabled={busy || !ready} onclick={() => more(j)}>More like this</button>{/if}</div>
+          </div>
+          <div class="imgs">
+            {#each j.images as im (im.i)}
+              <figure>
+                <a href="/api/ai/jobs/{j.id}/{im.i}" target="_blank"><img src="/api/ai/jobs/{j.id}/{im.i}" alt="" loading="lazy" /></a>
+                {#if im.keptAs}<figcaption class="okc">✔ kept: {im.keptAs}</figcaption>
+                {:else}<figcaption><input placeholder="name" bind:value={keepNames[`${j.id}/${im.i}`]} /><button class="primary small-btn" onclick={() => keep(j, im.i)}>Keep</button></figcaption>{/if}
+              </figure>
+            {/each}
+          </div>
+        </div>
+      {/each}
+    </section>
+  {/if}
+{:else}<p class="muted">Loading…</p>{/if}
+
+<style>
+  .row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin: 8px 0; } .head { align-items: center; margin: 0; } .head h2 { margin: 0; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b8bfd0; }
+  label.inline, .switch { flex-direction: row; align-items: center; gap: 6px; }
+  .switch { margin-left: auto; font-weight: 700; font-size: 15px; color: #e8ecf4; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; }
+  .provs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 10px 0; }
+  .prov { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; } .prov.on { border-color: #ffd75e; background: #2a2f45; }
+  .prov small { color: #a3abbe; font-size: 12px; } .tag { font-size: 11px; color: #9fd0a0; }
+  .small { font-size: 12px; margin: 0; } .okc { color: #8fdc9a; } .bad { color: #f0a060; }
+  .full { margin: 6px 0; word-break: break-word; }
+  .big { font-size: 17px; padding: 9px 18px; }
+  .link { background: none; border: none; color: #9fc0f0; padding: 0; cursor: pointer; text-decoration: underline; }
+  .job { display: grid; grid-template-columns: 260px 1fr; gap: 12px; border-top: 1px solid #2a3142; padding: 10px 0; }
+  .meta { display: flex; flex-direction: column; gap: 3px; } .meta small { color: #8b93a7; font-size: 11px; word-break: break-word; }
+  .imgs { display: flex; gap: 10px; flex-wrap: wrap; }
+  figure { margin: 0; display: flex; flex-direction: column; gap: 4px; width: 170px; }
+  figure img { width: 170px; height: 170px; object-fit: contain; background: #0d0f14; border-radius: 8px; }
+  figcaption { display: flex; gap: 4px; font-size: 12px; } figcaption input { flex: 1; min-width: 0; font-size: 12px; }
+  .small-btn { font-size: 12px; padding: 3px 8px; }
+  details summary { cursor: pointer; }
+</style>

@@ -291,7 +291,7 @@ interface ImageProvider {
 }
 ```
 
-- **Cloud** providers via the user's own API key (e.g. OpenAI, Google, Stability, Replicate style HTTP APIs). Exact provider list chosen in Phase 8, verified against their docs at that time, since models and pricing change fast.
+- **Cloud** providers the user can link by logging in (owner, 2026-12-18: no manual API keys): **Puter** (Puter.js, user-pays, free monthly allowance) and **OpenRouter** (OAuth PKCE login gives the key). See [AI_IMAGES.md](./AI_IMAGES.md).
 - **Local**: talk to a **user-run** local server (e.g. ComfyUI or AUTOMATIC1111-style HTTP APIs). We do not bundle or start models.
 - **Keys** stored in the OS credential store (Tauri secure storage / OS keychain), **never in project files** (projects get shared).
 - History (prompt, seed, model, provider, cost if known) saved in asset metadata → "regenerate / variations".
@@ -793,7 +793,7 @@ Reordering rationale: the gift pipeline is priority #2-#4 and can be built and f
 | **6. Studio core** ✅ code done 2026-12-18, see [STUDIO.md](./STUDIO.md) | project manager, asset library + optimization pipeline, validator, Build for Live, import/export `.tcgpack` | Non-programmer can swap all art and rebuild |
 | **7. Content editors** ✅ code done 2026-12-18, see [STUDIO.md](./STUDIO.md) §5 | card editor + card designer templates, monster/boss editor, dungeon builder, event/shop builder, gift rule editor + mapping preview/test bench | Create a new game without touching JSON |
 | **8. Visual polish** ✅ code done 2026-12-18, see [VISUALS.md](./VISUALS.md) (owner: SFX only, no music) | animations, sfx, quality tiers, overlay designer, themes | Perf budgets still met on "normal" |
-| **9. AI image plugin** | provider interface, 1 cloud + 1 local provider, history, live guard | Optional, off by default |
+| **9. AI image plugin** ✅ code done 2026-12-18, see [AI_IMAGES.md](./AI_IMAGES.md) (owner: login-based providers, no manual API keys) | provider interface, 1 cloud + 1 local provider, history, live guard | Optional, off by default |
 | **10. Hardening + release** | long-duration (6-8 h) soak tests, reconnection chaos tests, memory leak checks, Tauri launcher, Windows installer, user manual | Release candidate |
 
 Testing (§18) is continuous, not only Phase 9: every phase ships its tests.

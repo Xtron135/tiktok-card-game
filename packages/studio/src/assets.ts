@@ -24,7 +24,9 @@ const FORMATS: Record<string, string> = { png: 'png', jpeg: 'jpg', webp: 'webp',
 export type AssetMeta = {
   id: string; name: string; category: AssetCategory; file: string; format: string;
   width: number; height: number; bytes: number; sha256: string;
-  createdAt: string; updatedAt: string; source: 'upload'; note: string; tags: string[];
+  createdAt: string; updatedAt: string; source: 'upload' | 'ai'; note: string; tags: string[];
+  /** Set when made by the AI image plugin: how to make more like it. */
+  ai?: { provider: string; model: string; prompt: string; fullPrompt: string; negative: string; seed: number; shape: string; at: string; job: string; parent?: string | undefined } | undefined;
 };
 export type AssetWarning = { level: 'warning' | 'info'; message: string };
 export type AssetView = AssetMeta & { usedBy: string[]; warnings: AssetWarning[]; decodedMB: number };
@@ -79,7 +81,7 @@ export class AssetLibrary {
   }
 
   /** Add an image. Returns its metadata (id derived from the file name, made unique). */
-  async import(data: Uint8Array, originalName: string, category: string, opts: { name?: string; note?: string } = {}): Promise<AssetMeta> {
+  async import(data: Uint8Array, originalName: string, category: string, opts: { name?: string; note?: string; source?: AssetMeta['source']; ai?: AssetMeta['ai'] } = {}): Promise<AssetMeta> {
     if (!(CATEGORIES as readonly string[]).includes(category)) throw new StudioError(`Unknown category "${category}"`);
     const p = await AssetLibrary.probe(data);
     const sha = createHash('sha256').update(data).digest('hex');
@@ -90,7 +92,8 @@ export class AssetLibrary {
     const meta: AssetMeta = {
       id, name: (opts.name ?? originalName.replace(extname(originalName), '')).slice(0, 100) || id, category: category as AssetCategory,
       file: `${id}.${p.format}`, format: p.format, width: p.width, height: p.height, bytes: data.byteLength, sha256: sha,
-      createdAt: now, updatedAt: now, source: 'upload', note: opts.note ?? '', tags: [],
+      createdAt: now, updatedAt: now, source: opts.source ?? 'upload', note: opts.note ?? '', tags: [],
+      ...(opts.ai ? { ai: opts.ai } : {}),
     };
     await writeFileAtomic(this.sourcePath(meta), data);
     await writeJson(join(this.metaDir, `${id}.json`), meta);
