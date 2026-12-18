@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "acts": [
+    {
+      "id": "dark_forest",
+      "name": "Hutan Gelap (Dark Forest)",
+      "map": {
+        "kind": "generated",
+        "rows": 12,
+        "columns": 7,
+        "paths": 6,
+        "roomWeights": [
+          {
+            "fromRow": 1,
+            "toRow": 3,
+            "weights": {
+              "monster": 60,
+              "event": 28,
+              "shop": 8,
+              "rest": 4
+            }
+          },
+          {
+            "fromRow": 4,
+            "toRow": 11,
+            "weights": {
+              "monster": 45,
+              "elite": 14,
+              "event": 20,
+              "shop": 8,
+              "rest": 13
+            }
+          }
+        ],
+        "fixedRows": [
+          {
+            "row": 6,
+            "room": "treasure"
+          },
+          {
+            "row": 11,
+            "room": "rest"
+          }
+        ],
+        "rules": {
+          "noConsecutive": [
+            "elite",
+            "shop",
+            "rest"
+          ],
+          "eliteMinRow": 4,
+          "shopMinRow": 2,
+          "restMinRow": 4
+        }
+      },
+      "encounterPools": {
+        "easy": [
+          "e_slimes",
+          "e_bats",
+          "e_beetle",
+          "e_toad",
+          "e_wisps"
+        ],
+        "normal": [
+          "n_bandit",
+          "n_beetle_bat",
+          "n_toads",
+          "n_bats3",
+          "n_crab",
+          "n_cutthroat",
+          "n_parrots"
+        ],
+        "hard": [
+          "h_bandits",
+          "h_beetles",
+          "h_pirates"
+        ],
+        "elite": [
+          "el_guardian",
+          "el_tiger",
+          "el_captain"
+        ],
+        "boss": [
+          "b_warden"
+        ]
+      },
+      "easyFirstN": 3,
+      "hardFromRow": 7,
+      "eventPool": [
+        "old_shrine",
+        "hooded_traveler",
+        "healing_spring",
+        "gambler",
+        "rustling_bushes"
+      ],
+      "shop": "jungle_market"
+    },
+    {
+      "id": "crystal_caves",
+      "name": "Gua Kristal (Crystal Caves)",
+      "map": {
+        "kind": "generated",
+        "rows": 10,
+        "columns": 7,
+        "paths": 6,
+        "roomWeights": [
+          {
+            "fromRow": 1,
+            "toRow": 3,
+            "weights": {
+              "monster": 60,
+              "event": 28,
+              "shop": 8,
+              "rest": 4
+            }
+          },
+          {
+            "fromRow": 4,
+            "toRow": 9,
+            "weights": {
+              "monster": 45,
+              "elite": 14,
+              "event": 20,
+              "shop": 8,
+              "rest": 13
+            }
+          }
+        ],
+        "fixedRows": [
+          {
+            "row": 5,
+            "room": "treasure"
+          },
+          {
+            "row": 9,
+            "room": "rest"
+          }
+        ],
+        "rules": {
+          "noConsecutive": [
+            "elite",
+            "shop",
+            "rest"
+          ],
+          "eliteMinRow": 3,
+          "shopMinRow": 2,
+          "restMinRow": 4
+        }
+      },
+      "encounterPools": {
+        "normal": [
+          "a2_spiders",
+          "a2_golem",
+          "a2_shaman",
+          "a2_crabs",
+          "n_cutthroat"
+        ],
+        "hard": [
+          "a2_mix"
+        ],
+        "elite": [
+          "a2_el_lurker",
+          "a2_el_sentinel"
+        ],
+        "boss": [
+          "a2_b_wyrm"
+        ]
+      },
+      "easyFirstN": 0,
+      "hardFromRow": 5,
+      "eventPool": [
+        "old_shrine",
+        "hooded_traveler",
+        "healing_spring",
+        "gambler",
+        "rustling_bushes"
+      ],
+      "shop": "jungle_market"
+    }
+  ],
+  "difficulties": [
+    {
+      "id": "normal",
+      "name": "Normal"
+    },
+    {
+      "id": "hard",
+      "name": "Hard",
+      "monsterHpPercent": 115,
+      "monsterDamagePercent": 115
+    },
+    {
+      "id": "nightmare",
+      "name": "Nightmare",
+      "monsterHpPercent": 135,
+      "monsterDamagePercent": 130,
+      "startingGoldDelta": -50,
+      "healAfterBossPercent": 50
+    }
+  ],
+  "rewards": {
+    "cardChoices": 3,
+    "potionChance": 0.35,
+    "restHealPercent": 30
+  }
+}

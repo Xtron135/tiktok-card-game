@@ -1,0 +1,2065 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "slash",
+      "name": "Slash",
+      "type": "attack",
+      "rarity": "starter",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 6,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 9,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "guard",
+      "name": "Guard",
+      "type": "skill",
+      "rarity": "starter",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "gainBlock",
+          "amount": 5,
+          "target": "self"
+        }
+      ],
+      "pools": [],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainBlock",
+                "amount": 8,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "silat_kick",
+      "name": "Silat Kick",
+      "type": "attack",
+      "rarity": "starter",
+      "cost": 2,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 8,
+          "target": "selectedEnemy"
+        },
+        {
+          "op": "applyStatus",
+          "status": "vulnerable",
+          "stacks": 2,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 10,
+                "target": "selectedEnemy"
+              },
+              {
+                "op": "applyStatus",
+                "status": "vulnerable",
+                "stacks": 3,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "double_cut",
+      "name": "Double Cut",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 5,
+          "target": "selectedEnemy",
+          "hits": 2
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 7,
+                "target": "selectedEnemy",
+                "hits": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "wide_sweep",
+      "name": "Wide Sweep",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "allEnemies",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 8,
+          "target": "allEnemies"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 11,
+                "target": "allEnemies"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shield_bash",
+      "name": "Shield Bash",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": {
+            "formula": "block"
+          },
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "cost": 0
+          }
+        ]
+      },
+      "description": "Deal damage equal to your Block."
+    },
+    {
+      "id": "quick_step",
+      "name": "Quick Step",
+      "type": "skill",
+      "rarity": "common",
+      "cost": 0,
+      "target": "self",
+      "effects": [
+        {
+          "op": "gainBlock",
+          "amount": 3,
+          "target": "self"
+        },
+        {
+          "op": "draw",
+          "amount": 1
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainBlock",
+                "amount": 5,
+                "target": "self"
+              },
+              {
+                "op": "draw",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "parry_strike",
+      "name": "Parry Strike",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "gainBlock",
+          "amount": 5,
+          "target": "self"
+        },
+        {
+          "op": "damage",
+          "amount": 5,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainBlock",
+                "amount": 7,
+                "target": "self"
+              },
+              {
+                "op": "damage",
+                "amount": 7,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "battle_cry",
+      "name": "Battle Cry",
+      "type": "skill",
+      "rarity": "common",
+      "cost": 0,
+      "target": "none",
+      "effects": [
+        {
+          "op": "draw",
+          "amount": 2
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "keywords": [
+        "exhaust"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "draw",
+                "amount": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "venom_dart",
+      "name": "Venom Dart",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 3,
+          "target": "selectedEnemy"
+        },
+        {
+          "op": "applyStatus",
+          "status": "poison",
+          "stacks": 4,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 4,
+                "target": "selectedEnemy"
+              },
+              {
+                "op": "applyStatus",
+                "status": "poison",
+                "stacks": 6,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "heavy_blow",
+      "name": "Heavy Blow",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 2,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 14,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 19,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tiger_claw",
+      "name": "Tiger Claw",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 7,
+          "target": "selectedEnemy"
+        },
+        {
+          "op": "applyStatus",
+          "status": "weak",
+          "stacks": 1,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 9,
+                "target": "selectedEnemy"
+              },
+              {
+                "op": "applyStatus",
+                "status": "weak",
+                "stacks": 2,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "brace",
+      "name": "Brace",
+      "type": "skill",
+      "rarity": "common",
+      "cost": 2,
+      "target": "self",
+      "effects": [
+        {
+          "op": "gainBlock",
+          "amount": 12,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainBlock",
+                "amount": 16,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "blade_storm",
+      "name": "Blade Storm",
+      "type": "attack",
+      "rarity": "uncommon",
+      "cost": 1,
+      "target": "none",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 4,
+          "target": "randomEnemy",
+          "hits": 3
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 4,
+                "target": "randomEnemy",
+                "hits": 4
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inner_fire",
+      "name": "Inner Fire",
+      "type": "power",
+      "rarity": "uncommon",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "strength",
+          "stacks": 2,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "strength",
+                "stacks": 3,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "iron_skin",
+      "name": "Iron Skin",
+      "type": "power",
+      "rarity": "uncommon",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "iron_skin",
+          "stacks": 3,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "iron_skin",
+                "stacks": 4,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "toxic_cloud",
+      "name": "Toxic Cloud",
+      "type": "skill",
+      "rarity": "uncommon",
+      "cost": 1,
+      "target": "allEnemies",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "poison",
+          "stacks": 5,
+          "target": "allEnemies"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "keywords": [
+        "exhaust"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "poison",
+                "stacks": 7,
+                "target": "allEnemies"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "whirlwind",
+      "name": "Whirlwind",
+      "type": "attack",
+      "rarity": "uncommon",
+      "cost": "X",
+      "target": "allEnemies",
+      "effects": [
+        {
+          "op": "repeat",
+          "times": {
+            "formula": "x"
+          },
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 5,
+              "target": "allEnemies"
+            }
+          ]
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "repeat",
+                "times": {
+                  "formula": "x"
+                },
+                "effects": [
+                  {
+                    "op": "damage",
+                    "amount": 8,
+                    "target": "allEnemies"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "description": "Deal 5 damage to ALL enemies X times."
+    },
+    {
+      "id": "adrenaline_rush",
+      "name": "Adrenaline Rush",
+      "type": "skill",
+      "rarity": "uncommon",
+      "cost": 0,
+      "target": "none",
+      "effects": [
+        {
+          "op": "gainEnergy",
+          "amount": 1
+        },
+        {
+          "op": "draw",
+          "amount": 2
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "keywords": [
+        "exhaust"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainEnergy",
+                "amount": 2
+              },
+              {
+                "op": "draw",
+                "amount": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "blood_price",
+      "name": "Blood Price",
+      "type": "skill",
+      "rarity": "uncommon",
+      "cost": 0,
+      "target": "self",
+      "effects": [
+        {
+          "op": "loseHp",
+          "amount": 3,
+          "target": "self"
+        },
+        {
+          "op": "gainEnergy",
+          "amount": 2
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "loseHp",
+                "amount": 3,
+                "target": "self"
+              },
+              {
+                "op": "gainEnergy",
+                "amount": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "finishing_blow",
+      "name": "Finishing Blow",
+      "type": "attack",
+      "rarity": "uncommon",
+      "cost": 2,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 10,
+          "target": "selectedEnemy"
+        },
+        {
+          "op": "conditional",
+          "if": {
+            "hpBelowPercent": 50,
+            "of": "selectedEnemy"
+          },
+          "then": [
+            {
+              "op": "damage",
+              "amount": 10,
+              "target": "selectedEnemy"
+            }
+          ]
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 13,
+                "target": "selectedEnemy"
+              },
+              {
+                "op": "conditional",
+                "if": {
+                  "hpBelowPercent": 50,
+                  "of": "selectedEnemy"
+                },
+                "then": [
+                  {
+                    "op": "damage",
+                    "amount": 13,
+                    "target": "selectedEnemy"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rally",
+      "name": "Rally",
+      "type": "skill",
+      "rarity": "uncommon",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "dexterity",
+          "stacks": 1,
+          "target": "self"
+        },
+        {
+          "op": "gainBlock",
+          "amount": 6,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "dexterity",
+                "stacks": 2,
+                "target": "self"
+              },
+              {
+                "op": "gainBlock",
+                "amount": 6,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sunder",
+      "name": "Sunder",
+      "type": "attack",
+      "rarity": "uncommon",
+      "cost": 2,
+      "target": "allEnemies",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "vulnerable",
+          "stacks": 2,
+          "target": "allEnemies"
+        },
+        {
+          "op": "damage",
+          "amount": 8,
+          "target": "allEnemies"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "vulnerable",
+                "stacks": 2,
+                "target": "allEnemies"
+              },
+              {
+                "op": "damage",
+                "amount": 11,
+                "target": "allEnemies"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "naga_strike",
+      "name": "Naga Strike",
+      "type": "attack",
+      "rarity": "rare",
+      "cost": 3,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 30,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "pendekar",
+        "pendekar_rare",
+        "any_rare"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 40,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "amok",
+      "name": "Amok",
+      "type": "power",
+      "rarity": "rare",
+      "cost": 0,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "amok",
+          "stacks": 1,
+          "target": "self"
+        },
+        {
+          "op": "applyStatus",
+          "status": "vulnerable",
+          "stacks": 2,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "pendekar",
+        "pendekar_rare",
+        "any_rare"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "amok",
+                "stacks": 1,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "unbreakable",
+      "name": "Unbreakable",
+      "type": "skill",
+      "rarity": "rare",
+      "cost": 2,
+      "target": "self",
+      "effects": [
+        {
+          "op": "gainBlock",
+          "amount": 20,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "pendekar",
+        "pendekar_rare",
+        "any_rare"
+      ],
+      "keywords": [
+        "exhaust"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainBlock",
+                "amount": 28,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "soul_harvest",
+      "name": "Soul Harvest",
+      "type": "attack",
+      "rarity": "rare",
+      "cost": 2,
+      "target": "allEnemies",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 7,
+          "target": "allEnemies"
+        },
+        {
+          "op": "heal",
+          "amount": 4,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "pendekar",
+        "pendekar_rare",
+        "any_rare"
+      ],
+      "keywords": [
+        "exhaust"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 9,
+                "target": "allEnemies"
+              },
+              {
+                "op": "heal",
+                "amount": 6,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spirit_dance",
+      "name": "Spirit Dance",
+      "type": "power",
+      "rarity": "rare",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "ritual",
+          "stacks": 1,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "pendekar",
+        "pendekar_rare",
+        "any_rare"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "cost": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "overwhelm",
+      "name": "Overwhelm",
+      "type": "attack",
+      "rarity": "rare",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": {
+            "formula": "cardsPlayedThisTurn * 3 + 3"
+          },
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "pendekar",
+        "pendekar_rare",
+        "any_rare"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": {
+                  "formula": "cardsPlayedThisTurn * 4 + 4"
+                },
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      },
+      "description": "Deal 3 damage, +3 for each other card played this turn."
+    },
+    {
+      "id": "wound",
+      "name": "Wound",
+      "type": "curse",
+      "rarity": "special",
+      "cost": "unplayable",
+      "target": "none",
+      "effects": [],
+      "pools": []
+    },
+    {
+      "id": "keris_thrust",
+      "name": "Keris Thrust",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 5,
+          "target": "selectedEnemy"
+        },
+        {
+          "op": "applyStatus",
+          "status": "bleed",
+          "stacks": 2,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 7,
+                "target": "selectedEnemy"
+              },
+              {
+                "op": "applyStatus",
+                "status": "bleed",
+                "stacks": 3,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shadow_step",
+      "name": "Shadow Step",
+      "type": "skill",
+      "rarity": "uncommon",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "evade",
+          "stacks": 1,
+          "target": "self"
+        },
+        {
+          "op": "draw",
+          "amount": 1
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "cost": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "counter_stance",
+      "name": "Counter Stance",
+      "type": "skill",
+      "rarity": "common",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "gainBlock",
+          "amount": 7,
+          "target": "self"
+        },
+        {
+          "op": "applyStatus",
+          "status": "counter",
+          "stacks": 3,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainBlock",
+                "amount": 10,
+                "target": "self"
+              },
+              {
+                "op": "applyStatus",
+                "status": "counter",
+                "stacks": 4,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "silat_combo",
+      "name": "Silat Combo",
+      "type": "attack",
+      "rarity": "uncommon",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 4,
+          "target": "selectedEnemy"
+        },
+        {
+          "op": "conditional",
+          "if": {
+            "cardsPlayed": {
+              "op": ">=",
+              "value": 2
+            }
+          },
+          "then": [
+            {
+              "op": "damage",
+              "amount": 8,
+              "target": "selectedEnemy"
+            }
+          ]
+        }
+      ],
+      "pools": [
+        "pendekar"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 6,
+                "target": "selectedEnemy"
+              },
+              {
+                "op": "conditional",
+                "if": {
+                  "cardsPlayed": {
+                    "op": ">=",
+                    "value": 2
+                  }
+                },
+                "then": [
+                  {
+                    "op": "damage",
+                    "amount": 10,
+                    "target": "selectedEnemy"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "description": "Deal 4 damage. Combo (2+ cards played before this turn): deal 8 more."
+    },
+    {
+      "id": "cutlass_slash",
+      "name": "Cutlass Slash",
+      "type": "attack",
+      "rarity": "starter",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 6,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 9,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "deck_guard",
+      "name": "Deck Guard",
+      "type": "skill",
+      "rarity": "starter",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "gainBlock",
+          "amount": 5,
+          "target": "self"
+        }
+      ],
+      "pools": [],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainBlock",
+                "amount": 8,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "flintlock_shot",
+      "name": "Flintlock Shot",
+      "type": "attack",
+      "rarity": "starter",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 9,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 13,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      },
+      "extraCosts": [
+        {
+          "attribute": "ammo",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": "reload",
+      "name": "Reload",
+      "type": "skill",
+      "rarity": "starter",
+      "cost": 0,
+      "target": "none",
+      "effects": [
+        {
+          "op": "setAttribute",
+          "attribute": "ammo",
+          "mode": "add",
+          "amount": 2
+        }
+      ],
+      "pools": [],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "setAttribute",
+                "attribute": "ammo",
+                "mode": "add",
+                "amount": 3
+              },
+              {
+                "op": "draw",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "description": "Reload 2 Ammo."
+    },
+    {
+      "id": "scatter_shot",
+      "name": "Scatter Shot",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "allEnemies",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 5,
+          "target": "allEnemies"
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 8,
+                "target": "allEnemies"
+              }
+            ]
+          }
+        ]
+      },
+      "extraCosts": [
+        {
+          "attribute": "ammo",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": "double_barrel",
+      "name": "Double Barrel",
+      "type": "attack",
+      "rarity": "uncommon",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 8,
+          "target": "selectedEnemy",
+          "hits": 2
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 11,
+                "target": "selectedEnemy",
+                "hits": 2
+              }
+            ]
+          }
+        ]
+      },
+      "extraCosts": [
+        {
+          "attribute": "ammo",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "id": "powder_keg",
+      "name": "Powder Keg",
+      "type": "attack",
+      "rarity": "uncommon",
+      "cost": 2,
+      "target": "allEnemies",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 12,
+          "target": "allEnemies"
+        },
+        {
+          "op": "applyStatus",
+          "status": "burn",
+          "stacks": 3,
+          "target": "allEnemies"
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "keywords": [
+        "exhaust"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 16,
+                "target": "allEnemies"
+              },
+              {
+                "op": "applyStatus",
+                "status": "burn",
+                "stacks": 4,
+                "target": "allEnemies"
+              }
+            ]
+          }
+        ]
+      },
+      "extraCosts": [
+        {
+          "attribute": "ammo",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": "quick_draw",
+      "name": "Quick Draw",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 0,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 5,
+          "target": "selectedEnemy"
+        },
+        {
+          "op": "draw",
+          "amount": 1
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 8,
+                "target": "selectedEnemy"
+              },
+              {
+                "op": "draw",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      },
+      "extraCosts": [
+        {
+          "attribute": "ammo",
+          "amount": 1
+        }
+      ]
+    },
+    {
+      "id": "smoke_bomb",
+      "name": "Smoke Bomb",
+      "type": "skill",
+      "rarity": "common",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "evade",
+          "stacks": 1,
+          "target": "self"
+        },
+        {
+          "op": "gainBlock",
+          "amount": 4,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "evade",
+                "stacks": 2,
+                "target": "self"
+              },
+              {
+                "op": "gainBlock",
+                "amount": 4,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "riposte",
+      "name": "Riposte",
+      "type": "skill",
+      "rarity": "common",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "gainBlock",
+          "amount": 6,
+          "target": "self"
+        },
+        {
+          "op": "applyStatus",
+          "status": "counter",
+          "stacks": 4,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainBlock",
+                "amount": 8,
+                "target": "self"
+              },
+              {
+                "op": "applyStatus",
+                "status": "counter",
+                "stacks": 6,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "gaff_hook",
+      "name": "Gaff Hook",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 4,
+          "target": "selectedEnemy"
+        },
+        {
+          "op": "applyStatus",
+          "status": "bleed",
+          "stacks": 3,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 6,
+                "target": "selectedEnemy"
+              },
+              {
+                "op": "applyStatus",
+                "status": "bleed",
+                "stacks": 4,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "spyglass_mark",
+      "name": "Spyglass Mark",
+      "type": "skill",
+      "rarity": "common",
+      "cost": 0,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "marked",
+          "stacks": 6,
+          "target": "selectedEnemy"
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "marked",
+                "stacks": 9,
+                "target": "selectedEnemy"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "swig_of_grog",
+      "name": "Swig of Grog",
+      "type": "skill",
+      "rarity": "uncommon",
+      "cost": 0,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "tipsy",
+          "stacks": 2,
+          "target": "self"
+        },
+        {
+          "op": "gainEnergy",
+          "amount": 1
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "keywords": [
+        "exhaust"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "tipsy",
+                "stacks": 3,
+                "target": "self"
+              },
+              {
+                "op": "gainEnergy",
+                "amount": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bloodthirsty_blade",
+      "name": "Bloodthirsty Blade",
+      "type": "attack",
+      "rarity": "uncommon",
+      "cost": 2,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 10,
+          "target": "selectedEnemy",
+          "lifesteal": 50
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 14,
+                "target": "selectedEnemy",
+                "lifesteal": 50
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "boarding_flurry",
+      "name": "Boarding Flurry",
+      "type": "attack",
+      "rarity": "common",
+      "cost": 1,
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 4,
+          "target": "selectedEnemy"
+        },
+        {
+          "op": "conditional",
+          "if": {
+            "cardsPlayed": {
+              "op": ">=",
+              "value": 2
+            }
+          },
+          "then": [
+            {
+              "op": "damage",
+              "amount": 4,
+              "target": "selectedEnemy",
+              "hits": 2
+            }
+          ]
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": 5,
+                "target": "selectedEnemy"
+              },
+              {
+                "op": "conditional",
+                "if": {
+                  "cardsPlayed": {
+                    "op": ">=",
+                    "value": 2
+                  }
+                },
+                "then": [
+                  {
+                    "op": "damage",
+                    "amount": 5,
+                    "target": "selectedEnemy",
+                    "hits": 2
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "description": "Deal 4 damage. Combo (2+ cards played before this turn): hit 2 more times."
+    },
+    {
+      "id": "treasure_map",
+      "name": "Treasure Map",
+      "type": "skill",
+      "rarity": "uncommon",
+      "cost": 1,
+      "target": "none",
+      "effects": [
+        {
+          "op": "gainGold",
+          "amount": 15
+        },
+        {
+          "op": "draw",
+          "amount": 2
+        }
+      ],
+      "pools": [
+        "lanun"
+      ],
+      "keywords": [
+        "exhaust"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "gainGold",
+                "amount": 25
+              },
+              {
+                "op": "draw",
+                "amount": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "broadside",
+      "name": "Broadside",
+      "type": "attack",
+      "rarity": "rare",
+      "cost": 2,
+      "target": "allEnemies",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": {
+            "formula": "attr_ammo * 6 + 6"
+          },
+          "target": "allEnemies"
+        },
+        {
+          "op": "setAttribute",
+          "attribute": "ammo",
+          "mode": "set",
+          "amount": 0
+        }
+      ],
+      "pools": [
+        "lanun",
+        "lanun_rare",
+        "any_rare"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "damage",
+                "amount": {
+                  "formula": "attr_ammo * 8 + 8"
+                },
+                "target": "allEnemies"
+              },
+              {
+                "op": "setAttribute",
+                "attribute": "ammo",
+                "mode": "set",
+                "amount": 0
+              }
+            ]
+          }
+        ]
+      },
+      "description": "Fire every gun: deal 6 damage +6 per Ammo to ALL enemies. Ammo becomes 0."
+    },
+    {
+      "id": "blood_pact",
+      "name": "Blood Pact",
+      "type": "power",
+      "rarity": "rare",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "leech_aura",
+          "stacks": 1,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "lanun",
+        "lanun_rare",
+        "any_rare"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "cost": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "pirate_code",
+      "name": "Pirate Code",
+      "type": "power",
+      "rarity": "rare",
+      "cost": 1,
+      "target": "self",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "gunsmith",
+          "stacks": 1,
+          "target": "self"
+        },
+        {
+          "op": "applyStatus",
+          "status": "strength",
+          "stacks": 1,
+          "target": "self"
+        }
+      ],
+      "pools": [
+        "lanun",
+        "lanun_rare",
+        "any_rare"
+      ],
+      "upgrade": {
+        "patches": [
+          {
+            "effects": [
+              {
+                "op": "applyStatus",
+                "status": "gunsmith",
+                "stacks": 1,
+                "target": "self"
+              },
+              {
+                "op": "applyStatus",
+                "status": "strength",
+                "stacks": 2,
+                "target": "self"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cursed_doubloon",
+      "name": "Cursed Doubloon",
+      "type": "curse",
+      "rarity": "special",
+      "cost": "unplayable",
+      "target": "none",
+      "effects": [],
+      "pools": [],
+      "description": "Unplayable. If this is in your hand at the end of your turn, lose 2 HP.",
+      "onTurnEndInHand": [
+        {
+          "op": "loseHp",
+          "amount": 2,
+          "target": "player"
+        }
+      ]
+    }
+  ]
+}

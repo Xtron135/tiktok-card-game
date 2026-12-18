@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "attack",
+      "name": "Attack",
+      "countsAsAttack": true
+    },
+    {
+      "id": "skill",
+      "name": "Skill"
+    },
+    {
+      "id": "power",
+      "name": "Power",
+      "removedOnPlay": true
+    },
+    {
+      "id": "curse",
+      "name": "Curse"
+    }
+  ]
+}

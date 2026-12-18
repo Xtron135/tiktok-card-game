@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "ammo",
+      "name": "Ammo",
+      "initial": 3,
+      "min": 0,
+      "max": 3,
+      "resetsPerCombat": true
+    }
+  ]
+}

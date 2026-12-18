@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "jungle_market",
+      "slots": [
+        {
+          "kind": "card",
+          "count": 5,
+          "price": {
+            "min": 45,
+            "max": 80
+          },
+          "saleChance": 0.2
+        },
+        {
+          "kind": "relic",
+          "count": 2,
+          "price": {
+            "min": 140,
+            "max": 190
+          }
+        },
+        {
+          "kind": "potion",
+          "count": 3,
+          "price": {
+            "min": 40,
+            "max": 70
+          }
+        }
+      ],
+      "removeCardPrice": 75
+    }
+  ]
+}

@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "e_slimes",
+      "tier": "easy",
+      "monsters": [
+        "moss_slime",
+        "moss_slime"
+      ]
+    },
+    {
+      "id": "e_bats",
+      "tier": "easy",
+      "monsters": [
+        "cave_bat",
+        "cave_bat"
+      ]
+    },
+    {
+      "id": "e_beetle",
+      "tier": "easy",
+      "monsters": [
+        "thorn_beetle"
+      ]
+    },
+    {
+      "id": "e_toad",
+      "tier": "easy",
+      "monsters": [
+        "toxic_toad"
+      ]
+    },
+    {
+      "id": "n_bandit",
+      "tier": "normal",
+      "monsters": [
+        "jungle_bandit"
+      ]
+    },
+    {
+      "id": "n_beetle_bat",
+      "tier": "normal",
+      "monsters": [
+        "thorn_beetle",
+        "cave_bat"
+      ]
+    },
+    {
+      "id": "n_toads",
+      "tier": "normal",
+      "monsters": [
+        "toxic_toad",
+        "moss_slime"
+      ]
+    },
+    {
+      "id": "n_bats3",
+      "tier": "normal",
+      "monsters": [
+        "cave_bat",
+        "cave_bat",
+        "cave_bat"
+      ]
+    },
+    {
+      "id": "h_bandits",
+      "tier": "hard",
+      "monsters": [
+        "jungle_bandit",
+        "moss_slime",
+        "moss_slime"
+      ]
+    },
+    {
+      "id": "h_beetles",
+      "tier": "hard",
+      "monsters": [
+        "thorn_beetle",
+        "thorn_beetle"
+      ]
+    },
+    {
+      "id": "el_guardian",
+      "tier": "elite",
+      "monsters": [
+        "stone_guardian"
+      ]
+    },
+    {
+      "id": "el_tiger",
+      "tier": "elite",
+      "monsters": [
+        "shadow_tiger"
+      ]
+    },
+    {
+      "id": "b_warden",
+      "tier": "boss",
+      "monsters": [
+        "forest_warden"
+      ]
+    },
+    {
+      "id": "a2_spiders",
+      "tier": "normal",
+      "monsters": [
+        "cave_spider",
+        "cave_spider"
+      ]
+    },
+    {
+      "id": "a2_golem",
+      "tier": "normal",
+      "monsters": [
+        "crystal_golem"
+      ]
+    },
+    {
+      "id": "a2_shaman",
+      "tier": "normal",
+      "monsters": [
+        "hex_shaman",
+        "cave_bat"
+      ]
+    },
+    {
+      "id": "a2_mix",
+      "tier": "hard",
+      "monsters": [
+        "crystal_golem",
+        "cave_spider"
+      ]
+    },
+    {
+      "id": "a2_el_lurker",
+      "tier": "elite",
+      "monsters": [
+        "cave_lurker"
+      ]
+    },
+    {
+      "id": "a2_b_wyrm",
+      "tier": "boss",
+      "monsters": [
+        "crystal_wyrm"
+      ]
+    },
+    {
+      "id": "e_wisps",
+      "tier": "easy",
+      "monsters": [
+        "frost_wisp",
+        "frost_wisp"
+      ]
+    },
+    {
+      "id": "n_crab",
+      "tier": "normal",
+      "monsters": [
+        "reef_crab"
+      ]
+    },
+    {
+      "id": "n_cutthroat",
+      "tier": "normal",
+      "monsters": [
+        "cutthroat"
+      ]
+    },
+    {
+      "id": "n_parrots",
+      "tier": "normal",
+      "monsters": [
+        "hex_parrot",
+        "hex_parrot"
+      ]
+    },
+    {
+      "id": "h_pirates",
+      "tier": "hard",
+      "monsters": [
+        "cutthroat",
+        "hex_parrot"
+      ]
+    },
+    {
+      "id": "el_captain",
+      "tier": "elite",
+      "monsters": [
+        "drowned_captain"
+      ]
+    },
+    {
+      "id": "a2_crabs",
+      "tier": "normal",
+      "monsters": [
+        "reef_crab",
+        "frost_wisp"
+      ]
+    },
+    {
+      "id": "a2_el_sentinel",
+      "tier": "elite",
+      "monsters": [
+        "frost_sentinel"
+      ]
+    }
+  ]
+}

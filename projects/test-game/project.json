@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "test-game",
+  "name": "test_game",
+  "description": "",
+  "gameMode": "roguelike",
+  "gameModeVersion": 1,
+  "createdWith": "0.1.0",
+  "defaultCharacter": "pendekar",
+  "locale": "en",
+  "settings": {
+    "orientation": "landscape"
+  }
+}

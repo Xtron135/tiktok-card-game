@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "healing_tonic",
+      "name": "Healing Tonic",
+      "description": "Heal 15 HP.",
+      "target": "none",
+      "effects": [
+        {
+          "op": "heal",
+          "amount": 15,
+          "target": "player"
+        }
+      ],
+      "combatOnly": false
+    },
+    {
+      "id": "fire_flask",
+      "name": "Fire Flask",
+      "description": "Deal 20 damage.",
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "damage",
+          "amount": 20,
+          "target": "selectedEnemy"
+        }
+      ],
+      "combatOnly": true
+    },
+    {
+      "id": "block_brew",
+      "name": "Block Brew",
+      "description": "Gain 12 Block.",
+      "target": "none",
+      "effects": [
+        {
+          "op": "gainBlock",
+          "amount": 12,
+          "target": "player"
+        }
+      ],
+      "combatOnly": true
+    },
+    {
+      "id": "strength_elixir",
+      "name": "Strength Elixir",
+      "description": "Gain 2 Strength.",
+      "target": "none",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "strength",
+          "stacks": 2,
+          "target": "player"
+        }
+      ],
+      "combatOnly": true
+    },
+    {
+      "id": "swift_draught",
+      "name": "Swift Draught",
+      "description": "Draw 3 cards.",
+      "target": "none",
+      "effects": [
+        {
+          "op": "draw",
+          "amount": 3
+        }
+      ],
+      "combatOnly": true
+    },
+    {
+      "id": "poison_vial",
+      "name": "Poison Vial",
+      "description": "Apply 6 Poison.",
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "poison",
+          "stacks": 6,
+          "target": "selectedEnemy"
+        }
+      ],
+      "combatOnly": true
+    },
+    {
+      "id": "energy_tea",
+      "name": "Energy Tea",
+      "description": "Gain 2 Energy.",
+      "target": "none",
+      "effects": [
+        {
+          "op": "gainEnergy",
+          "amount": 2
+        }
+      ],
+      "combatOnly": true
+    },
+    {
+      "id": "smoke_vial",
+      "name": "Smoke Vial",
+      "description": "Gain 2 Evade.",
+      "target": "none",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "evade",
+          "stacks": 2,
+          "target": "player"
+        }
+      ],
+      "combatOnly": true
+    },
+    {
+      "id": "bleed_oil",
+      "name": "Bleeding Oil",
+      "description": "Apply 6 Bleed.",
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "bleed",
+          "stacks": 6,
+          "target": "selectedEnemy"
+        }
+      ],
+      "combatOnly": true
+    }
+  ]
+}

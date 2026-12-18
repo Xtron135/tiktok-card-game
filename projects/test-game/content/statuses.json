@@ -1,0 +1,368 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "strength",
+      "name": "Strength",
+      "kind": "buff",
+      "stacking": "intensity",
+      "modifiers": {
+        "outgoingDamage": {
+          "add": "stacks"
+        }
+      },
+      "description": "Attacks deal +1 damage per stack."
+    },
+    {
+      "id": "dexterity",
+      "name": "Dexterity",
+      "kind": "buff",
+      "stacking": "intensity",
+      "modifiers": {
+        "blockGained": {
+          "add": "stacks"
+        }
+      },
+      "description": "Gain +1 Block per stack from cards."
+    },
+    {
+      "id": "weak",
+      "name": "Weak",
+      "kind": "debuff",
+      "stacking": "duration",
+      "decay": {
+        "when": "turnEnd",
+        "by": 1
+      },
+      "modifiers": {
+        "outgoingDamage": {
+          "multiply": 0.75
+        }
+      },
+      "description": "Deals 25% less attack damage."
+    },
+    {
+      "id": "vulnerable",
+      "name": "Vulnerable",
+      "kind": "debuff",
+      "stacking": "duration",
+      "decay": {
+        "when": "turnEnd",
+        "by": 1
+      },
+      "modifiers": {
+        "incomingDamage": {
+          "multiply": 1.5
+        }
+      },
+      "description": "Takes 50% more damage."
+    },
+    {
+      "id": "frail",
+      "name": "Frail",
+      "kind": "debuff",
+      "stacking": "duration",
+      "decay": {
+        "when": "turnEnd",
+        "by": 1
+      },
+      "modifiers": {
+        "blockGained": {
+          "multiply": 0.75
+        }
+      },
+      "description": "Gains 25% less Block."
+    },
+    {
+      "id": "poison",
+      "name": "Poison",
+      "kind": "debuff",
+      "stacking": "intensity",
+      "decay": {
+        "when": "turnStart",
+        "by": 1
+      },
+      "hooks": {
+        "onTurnStart": [
+          {
+            "op": "loseHp",
+            "amount": {
+              "formula": "stacks"
+            },
+            "target": "self"
+          }
+        ]
+      },
+      "description": "Loses HP equal to stacks at turn start, then stacks drop by 1."
+    },
+    {
+      "id": "burn",
+      "name": "Burn",
+      "kind": "debuff",
+      "stacking": "intensity",
+      "decay": {
+        "when": "turnEnd",
+        "by": "all"
+      },
+      "hooks": {
+        "onTurnEnd": [
+          {
+            "op": "loseHp",
+            "amount": {
+              "formula": "stacks"
+            },
+            "target": "self"
+          }
+        ]
+      },
+      "description": "Loses HP equal to stacks at turn end, then burn is removed."
+    },
+    {
+      "id": "regen",
+      "name": "Regeneration",
+      "kind": "buff",
+      "stacking": "intensity",
+      "decay": {
+        "when": "turnEnd",
+        "by": 1
+      },
+      "hooks": {
+        "onTurnEnd": [
+          {
+            "op": "heal",
+            "amount": {
+              "formula": "stacks"
+            },
+            "target": "self"
+          }
+        ]
+      },
+      "description": "Heals HP equal to stacks at turn end."
+    },
+    {
+      "id": "stun",
+      "name": "Stun",
+      "kind": "debuff",
+      "stacking": "duration",
+      "decay": {
+        "when": "turnEnd",
+        "by": 1
+      },
+      "skipTurn": true,
+      "description": "Skips its next action."
+    },
+    {
+      "id": "ritual",
+      "name": "Ritual",
+      "kind": "buff",
+      "stacking": "intensity",
+      "hooks": {
+        "onTurnEnd": [
+          {
+            "op": "applyStatus",
+            "status": "strength",
+            "stacks": {
+              "formula": "stacks"
+            },
+            "target": "self"
+          }
+        ]
+      },
+      "description": "Gains Strength equal to stacks at turn end."
+    },
+    {
+      "id": "iron_skin",
+      "name": "Iron Skin",
+      "kind": "buff",
+      "stacking": "intensity",
+      "hooks": {
+        "onTurnEnd": [
+          {
+            "op": "gainBlock",
+            "amount": {
+              "formula": "stacks"
+            },
+            "target": "self"
+          }
+        ]
+      },
+      "description": "Gains Block equal to stacks at turn end."
+    },
+    {
+      "id": "amok",
+      "name": "Amok",
+      "kind": "buff",
+      "stacking": "intensity",
+      "hooks": {
+        "onTurnStart": [
+          {
+            "op": "gainEnergy",
+            "amount": {
+              "formula": "stacks"
+            }
+          }
+        ]
+      },
+      "description": "Gain 1 Energy per stack at turn start."
+    },
+    {
+      "id": "thorny_hide",
+      "name": "Thorny Hide",
+      "kind": "buff",
+      "stacking": "intensity",
+      "hooks": {
+        "onDamaged": [
+          {
+            "op": "loseHp",
+            "amount": {
+              "formula": "stacks"
+            },
+            "target": "player"
+          }
+        ]
+      },
+      "description": "When damaged, the player loses HP equal to stacks."
+    },
+    {
+      "id": "bleed",
+      "name": "Bleed",
+      "kind": "debuff",
+      "stacking": "intensity",
+      "decay": {
+        "when": "turnEnd",
+        "by": 1
+      },
+      "hooks": {
+        "onAttack": [
+          {
+            "op": "loseHp",
+            "amount": {
+              "formula": "stacks"
+            },
+            "target": "self"
+          }
+        ]
+      },
+      "description": "Loses HP equal to stacks each time it attacks. Drops by 1 each turn."
+    },
+    {
+      "id": "evade",
+      "name": "Evade",
+      "kind": "buff",
+      "stacking": "intensity",
+      "decay": {
+        "when": "turnStart",
+        "by": "all"
+      },
+      "dodge": true,
+      "description": "Each stack completely dodges one attack hit. Wears off at the start of your next turn."
+    },
+    {
+      "id": "marked",
+      "name": "Marked",
+      "kind": "debuff",
+      "stacking": "intensity",
+      "consumeOnHit": true,
+      "modifiers": {
+        "incomingDamage": {
+          "add": "stacks"
+        }
+      },
+      "description": "The next attack hit deals +stacks damage, then Marked is removed."
+    },
+    {
+      "id": "counter",
+      "name": "Counter",
+      "kind": "buff",
+      "stacking": "intensity",
+      "decay": {
+        "when": "turnStart",
+        "by": "all"
+      },
+      "retaliate": "stacks",
+      "description": "When hit by an attack, deal stacks damage back. Wears off at the start of your next turn."
+    },
+    {
+      "id": "spiked_shell",
+      "name": "Spiked Shell",
+      "kind": "buff",
+      "stacking": "intensity",
+      "retaliate": "stacks",
+      "description": "When hit by an attack, deals stacks damage back."
+    },
+    {
+      "id": "bloodthirst",
+      "name": "Bloodthirst",
+      "kind": "buff",
+      "stacking": "duration",
+      "decay": {
+        "when": "turnEnd",
+        "by": 1
+      },
+      "lifesteal": 50,
+      "description": "Heals 50% of the HP its attacks remove."
+    },
+    {
+      "id": "leech_aura",
+      "name": "Leech Aura",
+      "kind": "buff",
+      "stacking": "none",
+      "lifesteal": 25,
+      "description": "Heals 25% of the HP its attacks remove (whole combat)."
+    },
+    {
+      "id": "chilled",
+      "name": "Chilled",
+      "kind": "debuff",
+      "stacking": "duration",
+      "decay": {
+        "when": "turnEnd",
+        "by": 1
+      },
+      "modifiers": {
+        "outgoingDamage": {
+          "multiply": 0.5
+        }
+      },
+      "description": "Deals 50% less attack damage."
+    },
+    {
+      "id": "tipsy",
+      "name": "Tipsy",
+      "kind": "buff",
+      "stacking": "duration",
+      "decay": {
+        "when": "turnEnd",
+        "by": 1
+      },
+      "modifiers": {
+        "outgoingDamage": {
+          "add": 3
+        },
+        "blockGained": {
+          "multiply": 0.5
+        }
+      },
+      "description": "Attacks deal +3 damage, but gains 50% less Block."
+    },
+    {
+      "id": "gunsmith",
+      "name": "Gunsmith",
+      "kind": "buff",
+      "stacking": "intensity",
+      "hooks": {
+        "onTurnStart": [
+          {
+            "op": "setAttribute",
+            "attribute": "ammo",
+            "mode": "add",
+            "amount": {
+              "formula": "stacks"
+            }
+          }
+        ]
+      },
+      "description": "Reload Ammo equal to stacks at the start of your turn."
+    }
+  ]
+}
