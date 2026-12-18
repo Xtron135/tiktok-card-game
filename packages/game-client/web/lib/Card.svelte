@@ -5,11 +5,11 @@
   const cost = $derived(card.cost === 'unplayable' ? '–' : String(card.cost));
 </script>
 
-<button class="card {card.type} {card.rarity}" class:off={!playable} class:selected class:compact disabled={!onclick} {onclick} title={card.text}>
+<button class="card {card.type} {card.rarity}" class:full={!!card.art} class:off={!playable} class:selected class:compact disabled={!onclick} {onclick} title={card.text}>
   <span class="cost">{cost}</span>
   {#each card.extraCosts as xc (xc.attribute)}<span class="xcost" title="Also costs {xc.amount} {xc.name}">{xc.amount} {xc.name}</span>{/each}
-  <span class="name">{card.name}</span>
   {#if card.art}<img class="art" src={card.art} alt="" decoding="async" draggable="false" />{/if}
+  <span class="name">{card.name}</span>
   <span class="type">{card.type}{card.target === 'singleEnemy' ? ' · target' : card.target === 'allEnemies' ? ' · all' : ''}</span>
   <span class="text">{card.text}</span>
   {#if footer}<span class="footer">{footer}</span>{/if}
@@ -33,6 +33,23 @@
   .text { font-size: 15px; line-height: 1.3; flex: 1; display: flex; align-items: center; }
   .art { width: 100%; height: 92px; object-fit: cover; border-radius: 8px; flex: none; }
   .card.compact .art { height: 70px; }
-  .card:has(.art) { gap: 5px; } .card:has(.art) .text { font-size: 14px; }
+  /* Full art: picture fills the card; title bar on top, type ribbon, text box at the bottom keep text readable. */
+  .card.full { --edge: #556; padding: 0; gap: 0; justify-content: space-between; overflow: visible; background: #0d0f14; }
+  .card.full.attack { --edge: #b65a4a; } .card.full.skill { --edge: #4a7fb6; } .card.full.power { --edge: #b69a4a; }
+  .card.full .art { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 11px; object-fit: cover; z-index: 0; }
+  .card.full::after { content: ''; position: absolute; inset: 0; border-radius: 11px; pointer-events: none; z-index: 1;
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .55), inset 0 0 18px rgba(0, 0, 0, .55); }
+  .card.full .name { position: relative; z-index: 2; align-self: stretch; margin: 0; padding: 7px 10px 6px 30px; font-size: 18px; line-height: 1.15;
+    background: linear-gradient(180deg, rgba(10, 12, 20, .92), rgba(10, 12, 20, .72)); border-bottom: 2px solid var(--edge);
+    border-radius: 11px 11px 0 0; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card.full .type { position: relative; z-index: 2; margin-top: auto; align-self: center; padding: 2px 10px; font-size: 11px; color: #e8ecf4;
+    background: color-mix(in srgb, var(--edge) 80%, #000); border: 1px solid rgba(255, 255, 255, .25); border-radius: 8px 8px 0 0; text-shadow: 0 1px 2px #000; }
+  .card.full .text { position: relative; z-index: 2; flex: none; align-self: stretch; justify-content: center; min-height: 34%; padding: 8px 10px 10px;
+    font-size: 14px; line-height: 1.25; background: rgba(12, 14, 22, .86); backdrop-filter: blur(3px); border-top: 2px solid var(--edge);
+    border-radius: 0 0 11px 11px; text-shadow: 0 1px 2px #000; }
+  .card.full.compact .name { font-size: 16px; padding-left: 28px; } .card.full.compact .text { font-size: 13px; }
+  .card.full .cost, .card.full .xcost { z-index: 3; }
+  .card.full .footer { position: absolute; bottom: -13px; left: 50%; transform: translateX(-50%); z-index: 3; padding: 1px 10px; background: #14171f; border: 2px solid var(--edge); border-radius: 10px; white-space: nowrap; }
+  .card.full.rare .name { color: #ffe08a; } .card.full.uncommon .name { color: #bfe3ff; }
   .footer { font-size: 15px; font-weight: 700; color: var(--accent); }
 </style>

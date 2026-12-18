@@ -1,0 +1,27 @@
+{
+  "id": "male-strike-basic",
+  "name": "Male Strike Basic",
+  "category": "cards",
+  "file": "male-strike-basic.png",
+  "format": "png",
+  "width": 816,
+  "height": 816,
+  "bytes": 989898,
+  "sha256": "d40e442cf0c479ba876053d3dbf6193dd9fac9f1d8e5e178007c9f34d3e2d1ab",
+  "createdAt": "2026-12-18T08:25:16.356Z",
+  "updatedAt": "2026-12-18T08:25:16.356Z",
+  "source": "ai",
+  "note": "AI (puter, gpt-image-2.6-flare), seed 476751140",
+  "tags": [],
+  "ai": {
+    "provider": "puter",
+    "model": "gpt-image-2.6-flare",
+    "prompt": "A card for basic attack. Male character holding cyberpunk sword. The attire should be mixed, scifi theme main with a little design touch of traditional malay attire. Background should inspire on dark dystopian.",
+    "fullPrompt": "card illustration of A card for basic attack. Male character holding cyberpunk sword. The attire should be mixed, scifi theme main with a little design touch of traditional malay attire. Background should inspire on dark dystopian., centred subject, dramatic action pose, simple background. painted fantasy game art, Malay folklore setting with Cyberpunk SciFi Theme, rich colours, clean shapes, soft rim light",
+    "negative": "text, letters, watermark, signature, frame, blurry, extra fingers",
+    "seed": 476751140,
+    "shape": "square",
+    "at": "2026-12-18T08:23:45.878Z",
+    "job": "20261218082345878-0355b9"
+  }
+}

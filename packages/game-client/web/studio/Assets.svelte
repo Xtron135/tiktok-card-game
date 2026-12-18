@@ -14,7 +14,24 @@
 
   async function load() { const r = await act(call<{ assets: AssetView[] }>('GET', `projects/${project.id}/assets`)); if (r) { assets = r.assets; if (sel) sel = assets.find((a) => a.id === sel!.id) ?? null; } }
   $effect(() => { void project.id; void load(); });
-  const shown = $derived(filter === 'all' ? assets : assets.filter((a) => a.category === filter));
+  const SORTS = { name: 'Name A–Z', nameDesc: 'Name Z–A', newest: 'Newest first', oldest: 'Oldest first', type: 'Type', unused: 'Unused first', used: 'Most used', size: 'Biggest file', ai: 'AI images first' } as const;
+  let sort = $state<keyof typeof SORTS>((localStorage.getItem('tcg.assets.sort') as keyof typeof SORTS) || 'name');
+  let q = $state('');
+  $effect(() => { localStorage.setItem('tcg.assets.sort', sort); });
+  const byName = (a: AssetView, b: AssetView) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+  const shown = $derived.by(() => {
+    const list = assets.filter((a) => (filter === 'all' || a.category === filter) && (!q || `${a.name} ${a.id} ${a.note} ${a.ai?.prompt ?? ''}`.toLowerCase().includes(q.toLowerCase())));
+    return list.sort((a, b) =>
+      sort === 'nameDesc' ? byName(b, a)
+      : sort === 'newest' ? b.updatedAt.localeCompare(a.updatedAt)
+      : sort === 'oldest' ? a.updatedAt.localeCompare(b.updatedAt)
+      : sort === 'type' ? categories.indexOf(a.category) - categories.indexOf(b.category) || byName(a, b)
+      : sort === 'unused' ? a.usedBy.length - b.usedBy.length || byName(a, b)
+      : sort === 'used' ? b.usedBy.length - a.usedBy.length || byName(a, b)
+      : sort === 'size' ? b.bytes - a.bytes
+      : sort === 'ai' ? Number(b.source === 'ai') - Number(a.source === 'ai') || byName(a, b)
+      : byName(a, b));
+  });
 
   async function upload(files: FileList | File[]) {
     busy = true;
@@ -55,6 +72,8 @@
   <section class="card">
     <div class="row"><h2>Library ({assets.length})</h2>
       <select bind:value={filter}><option value="all">All types</option>{#each categories as c}<option value={c}>{c}</option>{/each}</select>
+      <label class="inl">Sort <select bind:value={sort}>{#each Object.entries(SORTS) as [k, v]}<option value={k}>{v}</option>{/each}</select></label>
+      <input class="srch" placeholder="Search…" bind:value={q} />
     </div>
     <div class="grid">
       {#each shown as a (a.id)}
@@ -102,5 +121,6 @@
   .side { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 10px; }
   .big { width: 100%; max-height: 260px; object-fit: contain; background: #0d0f14; border-radius: 8px; }
   .small { font-size: 12px; margin: 0; } .warn { color: #f0c060; }
+  .inl { flex-direction: row; align-items: center; gap: 6px; } .srch { margin-left: auto; }
   .aibox { background: #1a2030; border: 1px solid #3a4560; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; word-break: break-word; }
 </style>

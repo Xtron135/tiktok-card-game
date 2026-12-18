@@ -26,7 +26,7 @@ export const PROVIDERS = ['puter', 'openrouter', 'comfyui'] as const;
 export type ProviderId = (typeof PROVIDERS)[number];
 export const SHAPES = ['square', 'portrait', 'landscape'] as const;
 export type Shape = (typeof SHAPES)[number];
-export const MAX_JOBS = 40;
+export const MAX_JOBS = 10;
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 
 /** Suggested models (the user can type any other id the provider offers). */
@@ -82,7 +82,7 @@ export const StyleDoc = z.object({
 });
 export type AiStyle = z.infer<typeof StyleDoc>;
 export const DEFAULT_TEMPLATES: Record<AssetCategory, string> = {
-  cards: 'card illustration of {subject}, centred subject, dramatic action pose, simple background',
+  cards: 'full-bleed vertical card illustration of {subject}, subject in the upper middle, dramatic action pose, detailed background, no text',
   monsters: 'full body monster portrait of {subject}, facing left, menacing, plain dark background',
   characters: 'full body hero portrait of {subject}, facing right, confident pose, plain background',
   backgrounds: 'wide landscape background of {subject}, no characters, depth, atmospheric',
@@ -129,6 +129,12 @@ export type GenImage = { data: Uint8Array };
 export type GenResult = { images: GenImage[]; model: string };
 type Fetch = typeof fetch;
 
+export type Usage = {
+  provider: ProviderId; currency?: 'USD'; limit?: number | null; remaining?: number | null; reset?: string | null;
+  usedToday?: number | null; usedMonth?: number | null; usedTotal?: number | null; freeTier?: boolean;
+  gpu?: string | null; vramFreeGB?: number | null; vramTotalGB?: number | null; note?: string;
+};
+
 export interface ImageProvider {
   readonly id: ProviderId;
   /** Check the connection; returns a short human message (and e.g. the ComfyUI checkpoint list). */
@@ -172,6 +178,16 @@ export class OpenRouterProvider implements ImageProvider {
     const j = await r.json().catch(() => ({})) as { data?: { limit_remaining?: number | null; usage?: number } };
     const left = j.data?.limit_remaining;
     return { ok: true, message: `Connected to OpenRouter${typeof left === 'number' ? ` (key limit left: $${left.toFixed(2)})` : ''}. Images are paid from your OpenRouter credits.` };
+  }
+  /** Spending info for this login's key (account balance needs a management key, which we don't have). */
+  async usage(): Promise<Usage> {
+    const r = await this.#f(`${this.#base}/api/v1/key`, { headers: { authorization: `Bearer ${this.#key()}` }, signal: AbortSignal.timeout(15_000) });
+    if (r.status === 401) throw new StudioError('OpenRouter login expired. Press "Login with OpenRouter" again.', 409);
+    if (!r.ok) throw new StudioError(`OpenRouter said: ${await readErr(r)}`, 502);
+    const d = ((await r.json()) as { data?: Record<string, unknown> }).data ?? {};
+    const num = (k: string) => (typeof d[k] === 'number' ? (d[k] as number) : null);
+    return { provider: 'openrouter', currency: 'USD', limit: num('limit'), remaining: num('limit_remaining'), reset: typeof d.limit_reset === 'string' ? d.limit_reset : null,
+      usedToday: num('usage_daily'), usedMonth: num('usage_monthly'), usedTotal: num('usage'), freeTier: d.is_free_tier === true };
   }
   async models(): Promise<string[]> {
     const r = await this.#f(`${this.#base}/api/v1/images/models`, { headers: this.o.key ? { authorization: `Bearer ${this.o.key}` } : {}, signal: AbortSignal.timeout(15_000) });
@@ -244,6 +260,13 @@ export class ComfyUIProvider implements ImageProvider {
     const j = await r.json() as { CheckpointLoaderSimple?: { input?: { required?: { ckpt_name?: unknown[] } } } };
     const list = j.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0];
     return Array.isArray(list) ? list.map(String) : [];
+  }
+  async usage(): Promise<Usage> {
+    const r = await this.#get('/system_stats');
+    if (!r.ok) throw new StudioError(`ComfyUI said: ${await readErr(r)}`, 502);
+    const dev = ((await r.json().catch(() => ({}))) as { devices?: { name?: string; vram_total?: number; vram_free?: number }[] }).devices?.[0];
+    const gb = (n: number | undefined) => (typeof n === 'number' ? Math.round((n / 1073741824) * 10) / 10 : null);
+    return { provider: 'comfyui', gpu: dev?.name ?? null, vramFreeGB: gb(dev?.vram_free), vramTotalGB: gb(dev?.vram_total), note: 'Local: no quota, no cost.' };
   }
   async test() {
     const r = await this.#get('/system_stats');
@@ -379,6 +402,12 @@ export class AiService {
     try { return await (await this.#provider(s)).test(); }
     catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
   }
+  async usage(): Promise<Usage> {
+    const s = await this.#read();
+    if (s.provider === 'puter') return { provider: 'puter', note: 'Shown by the page (Puter account).' };
+    const p = await this.#provider(s);
+    return (p as OpenRouterProvider | ComfyUIProvider).usage();
+  }
   async models(): Promise<string[]> {
     const s = await this.#read();
     if (s.provider === 'openrouter') return (await this.#provider(s) as OpenRouterProvider).models();
@@ -387,7 +416,8 @@ export class AiService {
   }
 
   // ---- OpenRouter login (OAuth PKCE). The callback runs on this Studio server (localhost is allowed).
-  loginUrl(callback: string): string {
+  /** `limitUsd`: optional spending cap for the key OpenRouter creates (then the Studio can show what is left). */
+  loginUrl(callback: string, limitUsd?: number): string {
     const verifier = randomBytes(32).toString('base64url');
     const state = randomBytes(16).toString('base64url');
     const now = Date.now();
@@ -400,6 +430,7 @@ export class AiService {
     u.searchParams.set('code_challenge_method', 'S256');
     u.searchParams.set('state', state);
     u.searchParams.set('key_label', 'TikTok Card Game Studio');
+    if (limitUsd) u.searchParams.set('limit', String(limitUsd));
     return u.toString();
   }
   async loginCallback(code: string, state: string | null): Promise<void> {

@@ -13,6 +13,14 @@ Make card, monster, hero, background and icon art from a short description, insi
 
 Claude cannot make images. ChatGPT and Gemini subscriptions cannot be linked by logging in from other apps; they only offer API keys. That is why the Studio uses Puter and OpenRouter.
 
+## Usage / quota (💰 box in the AI art tab)
+
+- **Puter**: shows the free allowance left this month for the signed-in account, from `puter.auth.getMonthlyUsage()`. Puter counts in microcents; the Studio shows dollars.
+- **OpenRouter**: shows what this login spent today, this month and in total, from `GET /api/v1/key`.
+  - OpenRouter only gives the account balance to a "management key", so the Studio can't show it. Check it on openrouter.ai, Credits.
+  - Tip: type a **Spending limit** before you press Login. The key then has a cap, and the Studio shows how much of it is left, with a bar.
+- **ComfyUI**: there is no quota or cost. The box shows the GPU and how much VRAM is free.
+
 ## Making images
 
 1. **What to draw**: type the subject, e.g. *a tiger spirit with glowing green stripes*.
@@ -36,7 +44,7 @@ The style is saved in `presentation/ai-style.json` inside the project, so it tra
 
 ## History
 
-Every job goes to `userdata/ai/jobs/<job>/`: `job.json` plus the images. The Studio keeps the last 40 jobs and cleans up older images you didn't keep. Kept images live in the project, so they are not affected by the cleanup.
+Every job goes to `userdata/ai/jobs/<job>/`: `job.json` plus the images. The Studio keeps the last 10 jobs and cleans up older images you didn't keep. Kept images live in the project, so they are not affected by the cleanup.
 
 ## Live guard
 
@@ -54,8 +62,9 @@ When the game is running (port 7420 answers), generation is **paused by default*
 - `POST /api/ai/test`
 - `GET /api/ai/models`
 - `GET /api/ai/status`
+- `GET /api/ai/usage`
 - `GET /api/ai/history?project=`
-- `POST /api/ai/openrouter/login` returns `{url}`. The callback is `GET /api/ai/openrouter/callback?code&state` on `http://localhost:7430`.
+- `POST /api/ai/openrouter/login` with body `{limitUsd?}` returns `{url}`. The callback is `GET /api/ai/openrouter/callback?code&state` on `http://localhost:7430`.
 - `GET` and `PUT /api/projects/:id/ai/style`
 - `POST /api/projects/:id/ai/generate`
   - Body: `{prompt, category, shape, n, seed?, transparent, useStyle, parent?}`

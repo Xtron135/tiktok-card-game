@@ -97,5 +97,12 @@ export class VisualFile implements VisualPort {
     if (!existsSync(this.file)) return defaultVisual();
     try { const r = VisualSettings.safeParse(JSON.parse(readFileSync(this.file, 'utf8'))); return r.success ? r.data : defaultVisual(); } catch { return defaultVisual(); }
   }
-  async save(v: VisualSettings): Promise<void> { await writeFileAtomic(this.file, JSON.stringify(v, null, 2) + '\n'); }
+  #chain: Promise<void> = Promise.resolve();
+  /** Saves run one after another, so quick changes can't land out of order (the last change always wins). */
+  save(v: VisualSettings): Promise<void> {
+    const data = JSON.stringify(v, null, 2) + '\n';
+    const next = this.#chain.catch(() => {}).then(() => writeFileAtomic(this.file, data));
+    this.#chain = next;
+    return next;
+  }
 }

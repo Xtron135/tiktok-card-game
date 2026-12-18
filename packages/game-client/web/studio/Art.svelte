@@ -16,7 +16,20 @@
   const options = $derived([...assets].sort((x, y) => Number(y.category === cur?.category) - Number(x.category === cur?.category) || x.name.localeCompare(y.name)));
   const tags = $derived([...new Set(items.map((i) => i.tag).filter(Boolean))].sort(tagSort));
   $effect(() => { void slot; only = ''; });
-  const shown = $derived(items.filter((i) => (!q || `${i.name} ${i.id} ${i.text}`.toLowerCase().includes(q.toLowerCase())) && (!only || i.tag === only)));
+  const SORTS = { name: 'Name A–Z', nameDesc: 'Name Z–A', tag: 'Rarity / type', noArt: 'No art first', hasArt: 'Has art first', file: 'File order' } as const;
+  let sort = $state<keyof typeof SORTS>((localStorage.getItem('tcg.art.sort') as keyof typeof SORTS) || 'name');
+  $effect(() => { localStorage.setItem('tcg.art.sort', sort); });
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+  const shown = $derived.by(() => {
+    const list = items.filter((i) => (!q || `${i.name} ${i.id} ${i.text}`.toLowerCase().includes(q.toLowerCase())) && (!only || i.tag === only));
+    if (sort === 'file') return list;
+    return [...list].sort((a, b) =>
+      sort === 'nameDesc' ? byName(b, a)
+      : sort === 'tag' ? tagSort(a.tag, b.tag) || byName(a, b)
+      : sort === 'noArt' ? Number(!!a.assetId) - Number(!!b.assetId) || byName(a, b)
+      : sort === 'hasArt' ? Number(!!b.assetId) - Number(!!a.assetId) || byName(a, b)
+      : byName(a, b));
+  });
   async function assign(itemId: string, assetId: string | null) {
     if (await act(call('PUT', `projects/${project.id}/art/${slot}`, { itemId, assetId }))) { const it = items.find((x) => x.id === itemId); if (it) it.assetId = assetId; }
   }
@@ -32,7 +45,8 @@
 <section class="card">
   <div class="row">
     {#each slots as s (s.file)}<button class:on={slot === s.file} onclick={() => (slot = s.file)}>{s.label}</button>{/each}
-    <input class="q" placeholder="Search…" bind:value={q} />
+    <label class="sort q">Sort <select bind:value={sort}>{#each Object.entries(SORTS) as [k, v]}<option value={k}>{v}</option>{/each}</select></label>
+    <input placeholder="Search…" bind:value={q} />
   </div>
   {#if tags.length > 1}<div class="row tags">{#each tags as t (t)}<button class="tg" class:sel={only === t} style:--c={tagColor(t)} onclick={() => (only = only === t ? '' : t)}>{t} <small>{items.filter((i) => i.tag === t).length}</small></button>{/each}</div>{/if}
   {#if slot === 'statuses'}<p class="muted small">Buffs and debuffs work the same way on the player and on monsters: whoever has it gets the effect. Their effects are fixed for now (custom buffs/debuffs come later); here you only pick their icons.</p>{/if}
@@ -59,7 +73,7 @@
 </section>
 
 <style>
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .row .on { background: #3a4a7a; border-color: #7c8bd0; } .q { margin-left: auto; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .row .on { background: #3a4a7a; border-color: #7c8bd0; } .q { margin-left: auto; } .sort { display: flex; gap: 6px; align-items: center; font-size: 13px; color: #b8bfd0; }
   .small { font-size: 12px; margin: 8px 0; }
   .list { display: flex; flex-direction: column; gap: 6px; }
   .item { display: grid; grid-template-columns: 64px 1fr 280px auto; gap: 12px; align-items: center; padding: 6px 8px; background: #181c28; border-radius: 8px; }

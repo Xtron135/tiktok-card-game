@@ -109,7 +109,7 @@ describe('AI image plugin', () => {
         if (createHash('sha256').update(b.code_verifier).digest('base64url') !== challenge) return J(res, 403, { error: { message: 'bad verifier' } });
         return J(res, 200, { key: 'sk-or-test-123', user_id: 'u1' });
       }
-      if (req.url === '/api/v1/key') return req.headers.authorization === 'Bearer sk-or-test-123' ? J(res, 200, { data: { limit_remaining: 4.5 } }) : J(res, 401, { error: { message: 'no' } });
+      if (req.url === '/api/v1/key') return req.headers.authorization === 'Bearer sk-or-test-123' ? J(res, 200, { data: { limit: 5, limit_remaining: 4.5, limit_reset: 'monthly', usage: 0.5, usage_daily: 0.1, usage_monthly: 0.5, is_free_tier: false } }) : J(res, 401, { error: { message: 'no' } });
       if (req.url === '/api/v1/images/models') return J(res, 200, { data: [{ id: 'b/model' }, { id: 'a/model' }] });
       if (req.url === '/api/v1/images') { lastBody = JSON.parse(body); return J(res, 200, { data: [{ b64_json: img }] }); }
       J(res, 404, {});
@@ -117,12 +117,13 @@ describe('AI image plugin', () => {
     const { api, p, s, userdata } = await setup({ openrouterBase: or.url });
     await api('PUT', 'ai/settings', { enabled: true, provider: 'openrouter' });
     expect((await api('POST', `projects/${p.id}/ai/generate`, { prompt: 'x' })).data.error).toMatch(/Login with OpenRouter/);
-    const login = await api('POST', 'ai/openrouter/login');
+    const login = await api('POST', 'ai/openrouter/login', { limitUsd: 5 });
     const u = new URL(login.data.url);
     expect(u.origin + u.pathname).toBe(`${or.url}/auth`);
     expect(u.searchParams.get('callback_url')).toBe(`http://localhost:${s.port}/api/ai/openrouter/callback`);
     expect(u.searchParams.get('code_challenge_method')).toBe('S256');
     challenge = u.searchParams.get('code_challenge')!;
+    expect(u.searchParams.get('limit')).toBe('5');
     const bad = await fetch(`${s.url}/api/ai/openrouter/callback?code=abc&state=wrong`);
     expect(bad.status).toBe(400);
     const cb = await fetch(`${s.url}/api/ai/openrouter/callback?code=abc&state=${u.searchParams.get('state')}`);
@@ -134,6 +135,7 @@ describe('AI image plugin', () => {
     expect(JSON.parse(readFileSync(join(userdata, 'settings', 'ai.json'), 'utf8')).openrouterKey).toEqual({ plain: 'sk-or-test-123' }); // linux test; Windows uses DPAPI
     expect((await api('POST', 'ai/test')).data).toMatchObject({ ok: true });
     expect((await api('GET', 'ai/models')).data.models).toEqual(['a/model', 'b/model']);
+    expect((await api('GET', 'ai/usage')).data).toMatchObject({ provider: 'openrouter', limit: 5, remaining: 4.5, reset: 'monthly', usedToday: 0.1, usedMonth: 0.5 });
     const g = await api('POST', `projects/${p.id}/ai/generate`, { prompt: 'a pirate ship', category: 'backgrounds', shape: 'landscape', transparent: true, seed: 3 });
     expect(g.status).toBe(200);
     expect(g.data.status).toBe('done');
@@ -151,7 +153,7 @@ describe('AI image plugin', () => {
     const img = await png(64, 96);
     const cf = await fake((req, res, body) => {
       const url = new URL(req.url!, 'http://x');
-      if (url.pathname === '/system_stats') return J(res, 200, { devices: [{ name: 'cuda:0 RTX', vram_total: 8 * 1073741824 }] });
+      if (url.pathname === '/system_stats') return J(res, 200, { devices: [{ name: 'cuda:0 RTX', vram_total: 8 * 1073741824, vram_free: 6 * 1073741824 }] });
       if (url.pathname === '/object_info/CheckpointLoaderSimple') return J(res, 200, { CheckpointLoaderSimple: { input: { required: { ckpt_name: [['sdxl.safetensors', 'other.ckpt'], {}] } } } });
       if (url.pathname === '/prompt') { posted = JSON.parse(body); return J(res, 200, { prompt_id: 'p1', number: 1 }); }
       if (url.pathname === '/history/p1') { polls++; return J(res, 200, polls < 2 ? {} : { p1: { status: { status_str: 'success' }, outputs: { '9': { images: [{ filename: 'tcg_0001.png', subfolder: '', type: 'output' }] } } } }); }
@@ -164,6 +166,7 @@ describe('AI image plugin', () => {
     expect(t.data.ok).toBe(true);
     expect(t.data.checkpoints).toEqual(['sdxl.safetensors', 'other.ckpt']);
     expect(t.data.message).toContain('8 GB');
+    expect((await api('GET', 'ai/usage')).data).toMatchObject({ provider: 'comfyui', gpu: 'cuda:0 RTX', vramFreeGB: 6, vramTotalGB: 8 });
     const g = await api('POST', `projects/${p.id}/ai/generate`, { prompt: 'a bunian spirit', category: 'monsters', shape: 'portrait', seed: 99 });
     expect(g.status).toBe(200);
     expect(g.data.images[0]).toMatchObject({ width: 64, height: 96 });

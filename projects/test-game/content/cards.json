@@ -28,7 +28,8 @@
             ]
           }
         ]
-      }
+      },
+      "art": "male-strike-basic"
     },
     {
       "id": "guard",

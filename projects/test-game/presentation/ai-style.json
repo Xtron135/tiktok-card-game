@@ -1,0 +1,13 @@
+{
+  "style": "painted fantasy game art, Malay folklore setting with Cyberpunk SciFi Theme, rich colours, clean shapes, soft rim light",
+  "negative": "text, letters, watermark, signature, frame, blurry, extra fingers",
+  "templates": {
+    "cards": "card illustration of {subject}, centred subject, dramatic action pose, simple background",
+    "monsters": "full body monster portrait of {subject}, facing left, menacing, plain dark background",
+    "characters": "full body hero portrait of {subject}, facing right, confident pose, plain background",
+    "backgrounds": "wide landscape background of {subject}, no characters, depth, atmospheric",
+    "icons": "game icon of {subject}, single object, bold silhouette, centred, plain background",
+    "events": "story scene illustration of {subject}, cinematic, storybook mood",
+    "ui": "{subject}, game user interface element, clean, flat"
+  }
+}

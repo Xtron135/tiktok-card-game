@@ -93,7 +93,9 @@ describe('game view', () => {
     expect(s.handle('visual.set', { patch: { overlays: { 'gift-alert': { anchor: 'bottom', scale: 120 } } } }).ok).toBe(true);
     expect(s.handle('visual.set', { patch: { overlays: { 'gift-alert': { scale: 999 } } } }).ok).toBe(false);
     expect(s.handle('visual.set', { patch: { theme: { colors: { bg: 'red' } } } }).ok).toBe(false);
-    await new Promise((r) => setTimeout(r, 50));
+    // saves are async: wait until the file shows them (fixed sleeps were flaky under a busy full-suite run)
+    const settle = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); };
+    await settle(() => new VisualFile(dir).load().overlays['gift-alert']?.scale === 120);
     const back = new VisualFile(dir).load();
     expect(back.quality).toBe('high');
     expect(back.overlays['gift-alert']).toMatchObject({ anchor: 'bottom', scale: 120, holdSec: 4 });
@@ -101,6 +103,8 @@ describe('game view', () => {
     v = s.view('settings.visual') as VisualView;
     expect(v.settings.overlays).toEqual({});
     expect(v.settings.quality).toBe('high');
+    await settle(() => Object.keys(new VisualFile(dir).load().overlays).length === 0);
+    await new Promise((r) => setTimeout(r, 50));
     writeFileSync(file.file, '{broken');
     expect(new VisualFile(dir).load().quality).toBe('normal');
   });

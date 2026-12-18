@@ -1,5 +1,6 @@
 import { open, rename, rm, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 
 export interface AtomicWriteOptions {
   /** Retries when Windows reports the target as busy/locked (e.g. CSV open in Excel, antivirus scan). */
@@ -26,7 +27,8 @@ export async function writeFileAtomic(file: string, data: string | Uint8Array, o
   const doRename = opts.renameFn ?? rename;
 
   await mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  // unique per call: two saves in the same millisecond must not share (and truncate) one temp file
+  const tmp = `${file}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
   const fh = await open(tmp, 'w');
   try {
     await fh.writeFile(data);

@@ -79,7 +79,11 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
       if (id === 'models' && m === 'GET') return send(res, 200, { models: await ai.models() });
       if (id === 'status' && m === 'GET') return send(res, 200, { gameRunning: await ai.gameRunning() });
       if (id === 'history' && m === 'GET') return send(res, 200, { jobs: await ai.history(url.searchParams.get('project') ?? undefined) });
-      if (id === 'openrouter' && b === 'login' && m === 'POST') return send(res, 200, { url: ai.loginUrl(`http://localhost:${port}/api/ai/openrouter/callback`) });
+      if (id === 'usage' && m === 'GET') return send(res, 200, await ai.usage());
+      if (id === 'openrouter' && b === 'login' && m === 'POST') {
+        const q = await json(req, z.object({ limitUsd: z.number().min(0.5).max(10_000).optional() }));
+        return send(res, 200, { url: ai.loginUrl(`http://localhost:${port}/api/ai/openrouter/callback`, q.limitUsd) });
+      }
       if (id === 'openrouter' && b === 'callback' && m === 'GET') {
         const page = (title: string, msg: string, ok: boolean) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:18px system-ui;background:#0e1118;color:#e8ecf4;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center;max-width:560px"><h1>${ok ? '✅' : '⚠️'} ${title}</h1><p>${msg}</p><p><a style="color:#9fc0f0" href="http://127.0.0.1:${port}/studio.html">Back to the Studio</a></p></div>${ok ? '<script>setTimeout(()=>{try{window.close()}catch{}},2500)</script>' : ''}</body>`;
         const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);

@@ -21,7 +21,8 @@ export const aiDraft = $state<{ value: { prompt: string; category: string; shape
 // ---- Puter.js (loaded only when the user picks Puter and turns AI on)
 type PuterImage = { src: string };
 type Puter = {
-  auth: { signIn(): Promise<unknown>; signOut(): Promise<void> | void; isSignedIn(): boolean; getUser(): Promise<{ username?: string }> };
+  auth: { signIn(): Promise<unknown>; signOut(): Promise<void> | void; isSignedIn(): boolean; getUser(): Promise<{ username?: string }>;
+    getMonthlyUsage?(): Promise<{ allowanceInfo?: { monthUsageAllowance?: number; remaining?: number } }> };
   ai: { txt2img(prompt: string, opts: Record<string, unknown>): Promise<PuterImage> };
 };
 let loading: Promise<Puter> | null = null;
@@ -61,3 +62,19 @@ export function puterError(e: unknown): string {
   if (code === 'moderation_flagged') return 'The prompt was blocked by the provider\'s safety filter. Try different words.';
   return x?.message ?? x?.error?.message ?? String(e);
 }
+
+export type Usage = {
+  provider: Provider; limit?: number | null; remaining?: number | null; reset?: string | null; usedToday?: number | null; usedMonth?: number | null;
+  usedTotal?: number | null; freeTier?: boolean; gpu?: string | null; vramFreeGB?: number | null; vramTotalGB?: number | null; note?: string;
+  /** Puter: allowance in USD (Puter counts in microcents: $0.01 = 1,000,000). */
+  allowance?: number | null;
+};
+/** Puter monthly allowance of the signed-in account. */
+export async function puterUsage(): Promise<Usage> {
+  const p = await loadPuter();
+  const u = await p.auth.getMonthlyUsage?.();
+  const a = u?.allowanceInfo;
+  const usd = (n: number | undefined) => (typeof n === 'number' ? n / 100_000_000 : null);
+  return { provider: 'puter', allowance: usd(a?.monthUsageAllowance), remaining: usd(a?.remaining) };
+}
+export const money = (n: number | null | undefined) => (typeof n === 'number' ? `$${n < 1 && n > -1 ? n.toFixed(3) : n.toFixed(2)}` : '-');

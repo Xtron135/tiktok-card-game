@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { act, call, toast, type ProjectSummary } from './api.svelte.ts';
-  import { aiDraft, loadPuter, puterError, puterGenerate, type AiSettings, type AiStyle, type Job } from './ai.svelte.ts';
+  import { aiDraft, loadPuter, money, puterError, puterGenerate, puterUsage, type AiSettings, type AiStyle, type Job, type Usage } from './ai.svelte.ts';
   let { project, categories }: { project: ProjectSummary; categories: string[] } = $props();
 
   let s = $state<AiSettings | null>(null);
@@ -15,11 +15,24 @@
   let busy = $state(false);
   let progress = $state('');
   let styleDirty = $state(false);
+  let usage = $state<Usage | null>(null);
+  let usageErr = $state('');
+  let orLimit = $state('');
+  async function loadUsage() {
+    usageErr = '';
+    if (!s?.enabled) { usage = null; return; }
+    try {
+      if (s.provider === 'puter') { usage = puterUser ? await puterUsage() : null; }
+      else if (s.provider === 'openrouter' && !s.openrouterConnected) usage = null;
+      else usage = await call<Usage>('GET', 'ai/usage');
+    } catch (e) { usage = null; usageErr = (e as Error).message; }
+  }
+  $effect(() => { void s?.provider; void s?.enabled; void s?.openrouterConnected; void puterUser; untrack(() => void loadUsage()); });
 
   // generate form
   let prompt = $state('');
   let category = $state('cards');
-  let shape = $state<'square' | 'portrait' | 'landscape'>('square');
+  let shape = $state<'square' | 'portrait' | 'landscape'>('portrait');
   let n = $state(1);
   let seed = $state<string>('');
   let transparent = $state(false);
@@ -65,7 +78,8 @@
   // ---- OpenRouter
   let polling: ReturnType<typeof setInterval> | null = null;
   async function orLogin() {
-    const r = await act(call<{ url: string }>('POST', 'ai/openrouter/login'));
+    const lim = Number(orLimit);
+    const r = await act(call<{ url: string }>('POST', 'ai/openrouter/login', String(orLimit).trim() && lim >= 0.5 ? { limitUsd: lim } : {}));
     if (!r) return;
     window.open(r.url, '_blank');
     toast.show('Log in on the OpenRouter page that just opened, then come back here.');
@@ -129,6 +143,7 @@
         }
       }
       jobs = [job, ...jobs.filter((j) => j.id !== job.id)];
+      void loadUsage();
       toast.show(`${job.images.length} image${job.images.length > 1 ? 's' : ''} ready. Press Keep on the ones you like.`);
     } catch (e) { toast.show((e as Error).message, true); await refreshHistory(); }
     finally { busy = false; progress = ''; }
@@ -178,7 +193,7 @@
       {:else if s.provider === 'openrouter'}
         <div class="row">
           {#if s.openrouterConnected}<span class="okc">✔ Logged in to OpenRouter</span><button onclick={() => patch({ openrouterKey: '' }, 'Logged out (key forgotten)')}>Log out</button><button onclick={test}>Test</button>
-          {:else}<button class="primary" onclick={orLogin}>Login with OpenRouter</button><span class="small muted">Opens openrouter.ai. Log in (Google works), press Authorize, and you are done. Add credits there to make images.</span>{/if}
+          {:else}<label>Spending limit (USD, optional)<input type="number" min="0.5" step="0.5" placeholder="no limit" bind:value={orLimit} size="8" /></label><button class="primary" onclick={orLogin}>Login with OpenRouter</button><span class="small muted">Opens openrouter.ai. Log in (Google works), press Authorize, and you are done. Add credits there to make images.</span>{/if}
         </div>
         <div class="row">
           <label>Model<input list="or-models" value={s.openrouter.model} onchange={(e) => patch({ openrouter: { model: (e.currentTarget as HTMLInputElement).value.trim() || 'google/gemini-2.5-flash-image' } })} /></label>
@@ -202,6 +217,28 @@
           <textarea rows="5" value={s.comfyui.workflow} onchange={(e) => patch({ comfyui: { workflow: (e.currentTarget as HTMLTextAreaElement).value } }, 'Workflow saved')}></textarea>
         </details>
       {/if}
+      {#if usage || usageErr}
+        <div class="usage">
+          <b>💰 {s.provider === 'comfyui' ? 'This PC' : 'Usage'}</b>
+          {#if usageErr}<span class="bad small">⚠ {usageErr}</span>
+          {:else if usage?.provider === 'puter'}
+            {#if typeof usage.allowance === 'number' && typeof usage.remaining === 'number'}
+              <span>Free allowance this month: <b>{money(usage.remaining)}</b> left of {money(usage.allowance)}</span>
+              <div class="bar"><i style:width="{Math.max(0, Math.min(100, (usage.remaining / (usage.allowance || 1)) * 100))}%"></i></div>
+              {#if usage.remaining <= 0}<span class="bad small">Used up. Top up in your Puter account, or wait for next month.</span>{/if}
+            {:else}<span class="small muted">Puter did not report the allowance.</span>{/if}
+          {:else if usage?.provider === 'openrouter'}
+            <span>Spent: today <b>{money(usage.usedToday)}</b> · this month <b>{money(usage.usedMonth)}</b> · total {money(usage.usedTotal)} <span class="small muted">(this login)</span></span>
+            {#if typeof usage.limit === 'number' && typeof usage.remaining === 'number'}
+              <span>Limit {money(usage.limit)}{usage.reset ? ` (${usage.reset})` : ''}: <b>{money(usage.remaining)}</b> left</span>
+              <div class="bar"><i style:width="{Math.max(0, Math.min(100, (usage.remaining / (usage.limit || 1)) * 100))}%"></i></div>
+            {:else}<span class="small muted">No spending limit on this login. Your account balance is on <a href="https://openrouter.ai/settings/credits" target="_blank" rel="noreferrer">openrouter.ai, Credits</a> (OpenRouter shows the balance only there). Tip: log out and log in again with a spending limit to see what is left here.</span>{/if}
+          {:else if usage?.provider === 'comfyui'}
+            <span>No quota and no cost (runs on your PC). {usage.gpu ?? 'GPU'}{typeof usage.vramFreeGB === 'number' ? `: ${usage.vramFreeGB} GB free of ${usage.vramTotalGB} GB VRAM` : ''}</span>
+          {/if}
+          <button class="small-btn" onclick={loadUsage} title="Refresh">↻</button>
+        </div>
+      {/if}
       {#if testMsg}<p class="small" class:okc={testMsg.ok} class:bad={!testMsg.ok}>{testMsg.ok ? '✔' : '⚠'} {testMsg.message}</p>{/if}
       <label class="inline"><input type="checkbox" checked={s.allowWhileLive} onchange={(e) => patch({ allowWhileLive: (e.currentTarget as HTMLInputElement).checked })} /> Allow while the game runs (one image at a time, 15 s apart). Off = AI pauses while the game is open, so a LIVE never stutters.</label>
       {#if gameRunning}<p class="small bad">⚠ The game is running right now{s.allowWhileLive ? '' : ': AI images are paused'}.</p>{/if}
@@ -214,7 +251,7 @@
       {#if parent}<p class="small">More like asset <b>{parent}</b> (same idea, new seed). <button class="link" onclick={() => (parent = undefined)}>clear</button></p>{/if}
       <label>What to draw<textarea rows="2" placeholder="e.g. a tiger spirit with glowing green stripes" bind:value={prompt}></textarea></label>
       <div class="row">
-        <label>For<select bind:value={category}>{#each categories as c}<option value={c}>{c}</option>{/each}</select></label>
+        <label>For<select bind:value={category} onchange={() => { if (category === 'cards' || category === 'characters' || category === 'monsters') shape = 'portrait'; else if (category === 'backgrounds') shape = 'landscape'; else shape = 'square'; }}>{#each categories as c}<option value={c}>{c}</option>{/each}</select></label>
         <label>Shape<select bind:value={shape}><option value="square">square</option><option value="portrait">portrait (tall)</option><option value="landscape">landscape (wide)</option></select></label>
         <label>How many<select bind:value={n}>{#each [1, 2, 3, 4] as k}<option value={k}>{k}</option>{/each}</select></label>
         <label>Seed<input placeholder="random" bind:value={seed} size="10" /></label>
@@ -243,7 +280,7 @@
 
   {#if jobs.length}
     <section class="card">
-      <h2>🕘 History <span class="muted small">(last {jobs.length}; images you don't keep are cleaned up after 40 jobs)</span></h2>
+      <h2>🕘 History <span class="muted small">(last {jobs.length}; images you don't keep are cleaned up after 10 jobs)</span></h2>
       {#each jobs as j (j.id)}
         <div class="job">
           <div class="meta">
@@ -288,4 +325,7 @@
   figcaption { display: flex; gap: 4px; font-size: 12px; } figcaption input { flex: 1; min-width: 0; font-size: 12px; }
   .small-btn { font-size: 12px; padding: 3px 8px; }
   details summary { cursor: pointer; }
+  .usage { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: #161b28; border: 1px solid #2f3850; border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+  .usage a { color: #9fc0f0; }
+  .bar { width: 180px; height: 8px; background: #2a3142; border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; background: #5fc07a; }
 </style>
