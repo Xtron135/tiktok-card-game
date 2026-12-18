@@ -17,7 +17,9 @@ const TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 
-export type ServerOptions = { session: LiveSession; staticDir: string; port?: number | undefined; host?: string | undefined; version?: string | undefined; /** Built project images, served at /media/. */ mediaDir?: string | null | undefined };
+export type ServerOptions = { session: LiveSession; staticDir: string; port?: number | undefined; host?: string | undefined; version?: string | undefined; /** Built project images, served at /media/. */ mediaDir?: string | null | undefined;
+  /** `app.switch` command ("✎ Studio" button): set when started by the launcher; returns false if not possible. */
+  onSwitch?: ((to: 'studio') => boolean) | undefined };
 export type RunningServer = { server: Server; port: number; url: string; close(): Promise<void> };
 
 export function isLocalOrigin(origin: string | undefined): boolean {
@@ -58,7 +60,10 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
         for (const t of topics) { subs.get(ws)?.add(t); send(ws, snapshot(t, seq.current(t))); }
       } else if (msg.t === 'command') {
         let r: { ok: boolean; error?: string };
-        try { r = session.handle(msg.name, msg.args); } catch (e) { r = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+        try {
+          if (msg.name === 'app.switch') r = o.onSwitch?.('studio') ? { ok: true } : { ok: false, error: 'Start the game with run.bat (menu Play) to switch to the Studio from here.' };
+          else r = session.handle(msg.name, msg.args);
+        } catch (e) { r = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
         send(ws, { v: PROTOCOL_VERSION, t: 'commandResult', id: msg.id, ok: r.ok, ...(r.error ? { error: r.error } : {}) });
       }
     });

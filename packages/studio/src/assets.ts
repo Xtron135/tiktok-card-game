@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import sharp from 'sharp';
-import { CONTENT_FILES } from '@tcg/mode-roguelike';
+import { CONTENT_FILES, statusLasts } from '@tcg/mode-roguelike';
 import { writeFileAtomic } from '@tcg/shared';
 import { readJson, slugify, StudioError, writeJson } from './projects.ts';
 
@@ -194,13 +194,20 @@ export const ART_SLOTS: { file: (typeof CONTENT_FILES)[number]; field: (typeof A
 ];
 
 /** List items of one art slot with their current asset. */
-export async function artItems(projectDir: string, file: string): Promise<{ id: string; name: string; assetId: string | null }[]> {
+export type ArtItem = { id: string; name: string; assetId: string | null; text: string; tag: string; lasts?: string | undefined };
+export async function artItems(projectDir: string, file: string): Promise<ArtItem[]> {
   const slot = ART_SLOTS.find((s) => s.file === file);
   if (!slot) throw new StudioError(`No art slot for "${file}"`);
   const f = join(projectDir, 'content', `${file}.json`);
   if (!existsSync(f)) return [];
   const doc = await readJson<{ items?: Record<string, unknown>[] }>(f);
-  return (doc.items ?? []).map((it) => ({ id: String(it.id), name: String(it.name ?? it.title ?? it.id), assetId: typeof it[slot.field] === 'string' && it[slot.field] ? String(it[slot.field]) : null }));
+  return (doc.items ?? []).map((it) => ({
+    id: String(it.id), name: String(it.name ?? it.title ?? it.id),
+    assetId: typeof it[slot.field] === 'string' && it[slot.field] ? String(it[slot.field]) : null,
+    text: typeof it.description === 'string' ? it.description : typeof it.text === 'string' ? it.text : '',
+    tag: String(it.kind ?? it.rarity ?? it.category ?? ''),
+    ...(file === 'statuses' ? { lasts: statusLasts(it as { stacking: string; decay?: { when: string; by: number | 'all' } }) } : {}),
+  }));
 }
 
 /** Set or clear (null) the art of one content item. Edits only that field; the rest of the file is kept as is. */

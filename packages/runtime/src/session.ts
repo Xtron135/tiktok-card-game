@@ -2,7 +2,7 @@
  * Live session: one run + the gift pipeline + the simulator, driven by host commands from the game view
  * and the control panel. It owns no sockets (see server.ts): it just tells listeners which topics changed.
  */
-import { CommandSchema, newRun, type Command, type Content, type EngineEvent } from '@tcg/mode-roguelike';
+import { CommandSchema, newRun, type Command, type Content, type EngineEvent, type RunState } from '@tcg/mode-roguelike';
 import {
   EngineBridge, GiftPipeline, GiftSimulator,
   type PipelineEvent, type PipelineJournal, type RuleSet, type SimGift, type SimUser,
@@ -11,6 +11,8 @@ import type { Clock, TimerHandle } from '@tcg/shared';
 import type { Topic } from '@tcg/protocol';
 import { z } from 'zod';
 import { viewerDisplayName } from '@tcg/schema';
+import { buildFx, type FxBatch } from './fx.ts';
+import { defaultVisual, patchVisual, visualView, type VisualPort, type VisualSettings } from './visual.ts';
 import { buildGameView, buildQueueView, describeEvent, type LogEntry, type LogKind } from './view.ts';
 import { Leaderboards, isSimulatedGift, type BoardScope, type LedgerRow } from './leaderboard.ts';
 import { TikTokSource, type DriverFactory } from './tiktok.ts';
@@ -82,6 +84,10 @@ export const SessionCommands = {
   'leaderboard.resetSession': z.object({}),
   'leaderboard.rebuild': z.object({}),
   'rules.setEnabled': z.object({ id: z.string().max(64), value: z.boolean() }),
+  'visual.set': z.object({ patch: z.record(z.string(), z.unknown()) }),
+  'visual.reset': z.object({ part: z.enum(['all', 'theme', 'overlays']).default('all') }),
+  /** Ask every game view / overlay to play a test sound or animation (control panel "Test" buttons). */
+  'visual.test': z.object({ what: z.enum(['hit', 'gift', 'super', 'block', 'victory']) }),
 } as const;
 export type SessionCommandName = keyof typeof SessionCommands;
 
@@ -103,6 +109,7 @@ export type SessionOptions = {
   tiktokDriver?: DriverFactory | undefined;
   tiktokSettings?: TikTokSettingsPort | undefined;
   ruleSwitches?: RuleSwitchPort | undefined;
+  visual?: VisualPort | undefined;
 };
 
 export class LiveSession {
@@ -128,10 +135,14 @@ export class LiveSession {
   readonly #flushMs: number;
   #lbTimer: TimerHandle | null = null;
   readonly #alerts: GiftAlert[] = [];
+  readonly #fx: FxBatch[] = [];
+  #fxSeq = 0;
   #alertSeq = 0;
   readonly #baseRules: RuleSet;
   #switches: Record<string, boolean>;
   readonly #switchPort: RuleSwitchPort | undefined;
+  #visual: VisualSettings;
+  readonly #visualPort: VisualPort | undefined;
 
   constructor(o: SessionOptions) {
     this.content = o.content;
@@ -142,6 +153,8 @@ export class LiveSession {
     this.#baseRules = o.rules;
     this.#switchPort = o.ruleSwitches;
     this.#switches = o.ruleSwitches?.load() ?? {};
+    this.#visualPort = o.visual;
+    this.#visual = o.visual?.load() ?? defaultVisual();
     this.pipeline = new GiftPipeline({ clock: o.clock, rules: applyRuleSwitches(o.rules, this.#switches), journal: o.journal, source: 'tiktok-live-connector' });
     this.sim = new GiftSimulator((raw) => this.pipeline.pushRaw(raw), o.clock);
     this.leaderboards = o.leaderboards ?? new Leaderboards({ sessionId: 'session', now: () => o.clock.wallClock() });
@@ -185,9 +198,10 @@ export class LiveSession {
 
   /** Run one due immediate gift action (if any). */
   step(): void {
+    const before = this.bridge.state;
     const r = this.bridge.step();
     if (!r) return;
-    if (r.ok) { this.#logEvents(r.events); this.#touch('game.state', 'queues.actions', 'queues.superAttack'); }
+    if (r.ok) { this.#logEvents(r.events); this.#pushFx('gift', before, r.events, 0); this.#touch('game.state', 'queues.actions', 'queues.superAttack'); }
   }
 
   // ---------- views ----------
@@ -196,6 +210,8 @@ export class LiveSession {
     switch (topic) {
       case 'game.state': return buildGameView(this.content, this.bridge.state);
       case 'game.log': return this.#log.slice(-150);
+      case 'game.fx': return this.#fx.slice(-30);
+      case 'settings.visual': return visualView(this.#visual);
       case 'queues.actions':
       case 'queues.aggregation':
       case 'queues.gifts': return buildQueueView(this.pipeline);
@@ -269,6 +285,27 @@ export class LiveSession {
         this.#touch('rules.gift', 'queues.actions');
         return { ok: true };
       }
+      case 'visual.set': {
+        const r = patchVisual(this.#visual, a.patch);
+        if (!r.ok) return { ok: false, error: r.error };
+        this.#setVisual(r.value);
+        return { ok: true };
+      }
+      case 'visual.reset': {
+        const d = defaultVisual();
+        const part = a.part as string;
+        this.#setVisual(part === 'all' ? d : part === 'theme' ? { ...this.#visual, theme: d.theme } : { ...this.#visual, overlays: {} });
+        return { ok: true };
+      }
+      case 'visual.test': {
+        const what = a.what as string;
+        const fx: FxBatch['fx'] = what === 'gift' ? [{ t: 'gift', label: 'Test gift action', who: ['Oreo'] }, { t: 'hit', target: 'player', hp: 0, blocked: 0, dodged: true, gift: true, source: null }]
+          : what === 'super' ? [{ t: 'super', count: 5 }] : what === 'block' ? [{ t: 'block', target: 'player', amount: 10 }]
+          : what === 'victory' ? [{ t: 'end', result: 'victory' }] : [{ t: 'hit', target: 'player', hp: 6, blocked: 2, dodged: false, gift: false, source: null }];
+        this.#fx.push({ seq: ++this.#fxSeq, at: this.clock.wallClock().toISOString(), source: 'host', fx, test: true });
+        this.#touch('game.fx');
+        return { ok: true };
+      }
       case 'leaderboard.resetSession': this.leaderboards.resetSession(); this.log('system', 'Session leaderboard reset'); this.#touchBoards(['session']); return { ok: true };
       case 'leaderboard.rebuild': {
         if (!this.#readLedgers) return { ok: false, error: 'Rebuild needs the gift ledger files (not available in this mode)' };
@@ -284,8 +321,10 @@ export class LiveSession {
   }
 
   hostCommand(cmd: Command): { ok: true } | { ok: false; error: string } {
+    const before = this.bridge.state;
     const r = this.bridge.hostCommand(cmd);
     if (!r.ok) return { ok: false, error: r.error };
+    this.#pushFx('host', before, r.events, r.burst?.actionIds.length ?? 0);
     if (r.burst) this.log('super', `SUPER ATTACK! ${r.burst.actionIds.length} action${r.burst.actionIds.length === 1 ? "" : "s"} fired, monsters skip their turn`);
     this.#logEvents(r.events);
     this.#touch('game.state', 'queues.actions', 'queues.superAttack');
@@ -345,6 +384,23 @@ export class LiveSession {
   #makeBridge(seed: string | undefined): EngineBridge {
     const state = newRun(this.content, { seed: seed ?? String(Math.floor(this.clock.wallClock().getTime() % 1e9)), difficultyId: this.difficulty, characterId: this.character }).state;
     return new EngineBridge({ content: this.content, state, pipeline: this.pipeline, clock: this.clock });
+  }
+
+  #pushFx(source: FxBatch['source'], before: RunState, events: EngineEvent[], burst: number): void {
+    const fx = buildFx(this.content, before, this.bridge.state, events, (id) => {
+      const a = this.pipeline.actions.get(id);
+      return a ? { label: a.label, who: [...new Set(a.contributors.map((c) => viewerDisplayName({ id: c.userId, uniqueId: c.uniqueId, nickname: c.nickname })))] } : null;
+    }, burst);
+    if (!fx.length) return;
+    this.#fx.push({ seq: ++this.#fxSeq, at: this.clock.wallClock().toISOString(), source, fx });
+    if (this.#fx.length > 60) this.#fx.splice(0, this.#fx.length - 60);
+    this.#touch('game.fx');
+  }
+
+  #setVisual(v: VisualSettings): void {
+    this.#visual = v;
+    void this.#visualPort?.save(v).catch((e: unknown) => this.log('warning', `Could not save look & sound settings: ${String(e)}`));
+    this.#touch('settings.visual');
   }
 
   #logEvents(events: EngineEvent[]): void {

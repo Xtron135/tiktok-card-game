@@ -792,7 +792,7 @@ Reordering rationale: the gift pipeline is priority #2-#4 and can be built and f
 | **— MVP release (internal) —** | | |
 | **6. Studio core** ✅ code done 2026-12-18, see [STUDIO.md](./STUDIO.md) | project manager, asset library + optimization pipeline, validator, Build for Live, import/export `.tcgpack` | Non-programmer can swap all art and rebuild |
 | **7. Content editors** ✅ code done 2026-12-18, see [STUDIO.md](./STUDIO.md) §5 | card editor + card designer templates, monster/boss editor, dungeon builder, event/shop builder, gift rule editor + mapping preview/test bench | Create a new game without touching JSON |
-| **8. Visual polish** | animations, sfx/music, quality tiers, overlay designer, themes | Perf budgets still met on "normal" |
+| **8. Visual polish** ✅ code done 2026-12-18, see [VISUALS.md](./VISUALS.md) (owner: SFX only, no music) | animations, sfx, quality tiers, overlay designer, themes | Perf budgets still met on "normal" |
 | **9. AI image plugin** | provider interface, 1 cloud + 1 local provider, history, live guard | Optional, off by default |
 | **10. Hardening + release** | long-duration (6-8 h) soak tests, reconnection chaos tests, memory leak checks, Tauri launcher, Windows installer, user manual | Release candidate |
 

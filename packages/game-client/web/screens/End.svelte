@@ -21,7 +21,7 @@
 
 <style>
   .screen { position: absolute; inset: 70px 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; }
-  h1 { font-size: 80px; color: #f08a8a; } h1.win { color: #ffd75e; }
+  h1 { font-size: 80px; color: #f08a8a; } h1.win { color: var(--accent); }
   table { font-size: 22px; border-spacing: 30px 8px; }
   td:last-child { font-weight: 700; text-align: right; }
 </style>

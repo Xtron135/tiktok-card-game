@@ -116,30 +116,15 @@ function Run-Cmd([string]$cmd, [string[]]$rest) {
     } finally { Pop-Location }
     return
   }
-  if ($cmd -eq 'game') {
-    # Phase 4/5: build the browser client, start the runtime server, open the game view + control panel
+  if ($cmd -eq 'game' -or $cmd -eq 'studio') {
+    # Play / Studio launcher: ONE window, game OR Studio (never both). Switch with the buttons in the browser
+    # ("Edit in Studio" / "Play") or keys G / S in this window. Q or Ctrl+C comes back to this menu.
     Push-Location $Root
     try {
-      Say 'Building game client...'
-      & node (Join-Path $Root 'node_modules\vite\bin\vite.js') build packages\game-client --logLevel warn
-      if ($LASTEXITCODE -ne 0) { Warn 'Game client build failed'; return }
-      $url = 'http://127.0.0.1:7420/game.html'
-      $ctl = 'http://127.0.0.1:7420/control.html'
-      Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', "Start-Sleep -Seconds 2; Start-Process '$ctl'; Start-Sleep -Milliseconds 700; Start-Process '$url'")
-      & node --disable-warning=ExperimentalWarning packages\runtime\cli\serve.ts @rest
-    } finally { Pop-Location }
-    return
-  }
-  if ($cmd -eq 'studio') {
-    # Phase 6: Studio (projects, asset library, art, validator, Build for Live) on 127.0.0.1:7430
-    Push-Location $Root
-    try {
-      Say 'Building Studio + game client...'
+      Say 'Building game + Studio pages...'
       & node (Join-Path $Root 'node_modules\vite\bin\vite.js') build packages\game-client --logLevel warn
       if ($LASTEXITCODE -ne 0) { Warn 'Client build failed'; return }
-      $url = 'http://127.0.0.1:7430/studio.html'
-      Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', "Start-Sleep -Seconds 2; Start-Process '$url'")
-      & node --disable-warning=ExperimentalWarning packages\studio\cli\studio.ts @rest
+      & node --disable-warning=ExperimentalWarning packages\runtime\cli\launch.ts --mode $cmd @rest
     } finally { Pop-Location }
     return
   }
@@ -169,6 +154,10 @@ $menu = @{ '1' = 'doctor'; '2' = 'setup'; '3' = 'tiktok'; '4' = 'studio-check'; 
 while ($true) {
   Write-Host ''
   Say '=== TikTok Card Game ==='
+  Write-Host '  P) PLAY  - game + control panel   (Enter = this)' -ForegroundColor Green
+  Write-Host '  S) STUDIO - edit cards, monsters, gift rules, art' -ForegroundColor Green
+  Write-Host '     Switch any time: "Edit in Studio" in the game, "Play" in the Studio (or keys G / S in the window).' -ForegroundColor DarkGray
+  Write-Host ''
   Write-Host '  1) Doctor (check environment)'
   Write-Host '  2) TikTok setup (username + optional Euler key)'
   Write-Host '  3) TikTok LIVE recorder'
@@ -180,12 +169,15 @@ while ($true) {
   Write-Host '  9) Play the game engine in this window (text mode)'
   Write-Host ' 10) Balance simulation (bot plays 200 runs)'
   Write-Host ' 11) Gift Lab (play + simulated TikTok gifts, no LIVE needed)'
-  Write-Host ' 12) PLAY IN BROWSER (game view + control panel: gifts, Super Attack, TikTok LIVE, overlays)'
-  Write-Host ' 13) STUDIO (projects, art upload, validate, Build for Live)'
+  Write-Host ' 12) Play, choosing the difficulty first'
+  Write-Host ' 13) Studio (same as S)'
   Write-Host '  0) Exit'
   $c = Read-Host 'Choose'
   if ($null -eq $c -or $c -eq '0' -or $c -eq 'q') { break }
-  if ($c -eq '7') { Repair }
+  $c = $c.Trim().ToLower()
+  if ($c -eq '' -or $c -eq 'p') { Run-Cmd 'game' @() }
+  elseif ($c -eq 's') { Run-Cmd 'studio' @() }
+  elseif ($c -eq '7') { Repair }
   elseif ($c -eq '8') { Run-Cmd 'check' @() }
   elseif ($c -eq '9') {
     $d = Read-Host 'Difficulty: normal / hard / nightmare (Enter = normal)'
@@ -208,5 +200,5 @@ while ($true) {
     Run-Cmd 'game' @('--difficulty', $d)
   }
   elseif ($c -eq '13') { Run-Cmd 'studio' @() }
-  elseif ($menu.ContainsKey($c)) { Run-Cmd $menu[$c] @() } else { Warn 'Pick 0-13' }
+  elseif ($menu.ContainsKey($c)) { Run-Cmd $menu[$c] @() } else { Warn 'Pick P, S or 0-13' }
 }

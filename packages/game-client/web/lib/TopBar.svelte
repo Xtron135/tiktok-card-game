@@ -2,8 +2,16 @@
   import type { GameView } from '../../../runtime/src/view.ts';
   import { conn } from './conn.svelte.ts';
   import { ui } from './ui.svelte.ts';
+  import { fx, fxEl } from './fx.svelte.ts';
+  import { STUDIO_URL, waitAndGo } from './switch.ts';
+  async function toStudio() {
+    if (!confirm('Stop the game and open the Studio?\n\nThe current run, TikTok connection and gift queue stop (leaderboards are saved). Press Play in the Studio to come back.')) return;
+    const r = await conn.command('app.switch', { to: 'studio' });
+    if (!r.ok) { ui.toast(r.error ?? 'Could not switch'); return; }
+    await waitAndGo(STUDIO_URL, 'Opening the Studio…');
+  }
   let { g }: { g: GameView } = $props();
-  const inCombat = $derived(g.phase === 'combat' && g.combat?.side === 'player');
+  const inCombat = $derived(g.phase === 'combat' && g.combat?.side === 'player' && !fx.holding);
 
   async function potion(slot: number) {
     const p = g.player.potions[slot];
@@ -17,7 +25,7 @@
 <div class="top">
   <span class="name">{g.player.name}</span>
   <span class="hp">❤ {g.player.hp}/{g.player.maxHp}</span>
-  <span class="gold">💰 {g.player.gold}</span>
+  <span class="gold" use:fxEl={'gold'}>💰 {g.player.gold}</span>
   {#each g.player.attributes as a (a.id)}<span class="attr" title={a.name}>{a.name} {a.value}{a.max !== null ? `/${a.max}` : ''}</span>{/each}
   <span class="muted">Act {g.act + 1} · Floor {g.floor} · {g.difficulty}</span>
   <div class="potions">
@@ -43,15 +51,18 @@
   <button onclick={() => (ui.showNewRun = true)}>New run</button>
   <button onclick={() => (ui.showDeck = !ui.showDeck)}>Deck ({g.player.deckSize})</button>
   <button onclick={() => (ui.showLog = !ui.showLog)}>Log</button>
+  <a class="navbtn" href="/control.html" target="tcg-control" title="Control panel (gifts, Super Attack, TikTok, overlays, look & sound)">🎛</a>
+  <button title="Stop the game and edit in the Studio" onclick={toStudio}>✎ Studio</button>
   <span class="conn {conn.status}">{conn.status}</span>
 </div>
 
 <style>
   .top { position: absolute; top: 0; left: 0; right: 0; height: 70px; display: flex; align-items: center; gap: 22px; padding: 0 24px; background: #141824; border-bottom: 2px solid #2a3142; font-size: 20px; z-index: 6; }
-  .name { font-weight: 700; } .hp { color: #ff7b6b; font-weight: 700; } .gold { color: #ffd75e; font-weight: 700; }
+  .name { font-weight: 700; } .hp { color: #ff7b6b; font-weight: 700; } .gold { color: var(--accent); font-weight: 700; }
+  .navbtn { text-decoration: none; color: inherit; background: color-mix(in srgb, var(--panel) 80%, #fff 8%); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
   .attr { color: #f0a040; font-weight: 700; }
   .potions, .relics { display: flex; gap: 8px; }
-  .potion { padding: 6px 10px; font-size: 15px; } .potion.sel { border-color: #ffd75e; box-shadow: 0 0 0 2px #ffd75e; }
+  .potion { padding: 6px 10px; font-size: 15px; } .potion.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .potion.empty { border: 1px dashed #3a4258; border-radius: 8px; padding: 6px 10px; font-size: 13px; color: #556; }
   .relic { font-size: 15px; color: #c9b8f0; cursor: help; }
   .spacer { flex: 1; }

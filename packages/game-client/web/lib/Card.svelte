@@ -17,22 +17,22 @@
 
 <style>
   .card { position: relative; width: 190px; height: 260px; padding: 34px 12px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
-    background: #232838; border: 3px solid #556; border-radius: 14px; text-align: center; transition: transform .08s; }
+    background: var(--panel); border: 3px solid #556; border-radius: 14px; text-align: center; transition: transform .08s; }
   .card:disabled { opacity: 1; cursor: default; }
   .card.compact { width: 160px; height: 220px; }
   .card.attack { border-color: #b65a4a; } .card.skill { border-color: #4a7fb6; } .card.power { border-color: #b69a4a; }
   .card.uncommon { background: #24303c; } .card.rare { background: #3a3324; }
   .card:not(:disabled):hover { transform: translateY(-14px); }
-  .card.selected { transform: translateY(-30px); box-shadow: 0 0 0 4px #ffd75e; }
+  .card.selected { transform: translateY(-30px); box-shadow: 0 0 0 4px var(--accent); }
   .card.off { filter: grayscale(.8) brightness(.6); }
   .cost { position: absolute; top: -12px; left: -12px; width: 44px; height: 44px; border-radius: 50%; background: #1f4f7a; border: 3px solid #9cc8f0;
     display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; }
   .xcost { position: absolute; top: -10px; right: -8px; background: #5a3a12; border: 2px solid #f0a040; border-radius: 10px; padding: 1px 8px; font-size: 13px; font-weight: 700; }
   .name { font-size: 20px; font-weight: 700; }
-  .type { font-size: 13px; color: #9aa3b8; text-transform: uppercase; letter-spacing: .05em; }
+  .type { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
   .text { font-size: 15px; line-height: 1.3; flex: 1; display: flex; align-items: center; }
   .art { width: 100%; height: 92px; object-fit: cover; border-radius: 8px; flex: none; }
   .card.compact .art { height: 70px; }
   .card:has(.art) { gap: 5px; } .card:has(.art) .text { font-size: 14px; }
-  .footer { font-size: 15px; font-weight: 700; color: #ffd75e; }
+  .footer { font-size: 15px; font-weight: 700; color: var(--accent); }
 </style>

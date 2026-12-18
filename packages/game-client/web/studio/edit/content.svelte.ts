@@ -36,7 +36,7 @@ export class ProjectContent {
     try {
       await call('PUT', `projects/${this.project}/content/${file}`, { data: $state.snapshot(this.files[file]) });
       this.dirty[file] = false; this.issues[file] = [];
-      toast.show(`Saved ${file.replace('_', ' ')}`);
+      toast.show(`Saved ${file.replace('_', ' ')}. The game uses it the next time you start it (run.bat game rebuilds automatically).`);
       return true;
     } catch (e) {
       const d = (e as Error & { data?: { issues?: SaveIssue[] } }).data;

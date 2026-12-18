@@ -45,7 +45,7 @@
 
 <section class="card">
   <h2>Builds</h2>
-  <p class="muted small">The game ({live ? 'this project is used for LIVE' : 'set "Use for LIVE" in Overview to play this project'}) loads the build marked ★ when it starts. Older builds stay for rollback (last 5).</p>
+  <p class="muted small">The game ({live ? 'this project is used for LIVE' : 'set "Use for LIVE" in Overview to play this project'}) loads the build marked ★ when it starts, and makes a fresh build by itself first if you saved changes after it. Older builds stay for rollback (last 5).</p>
   {#each builds as b (b.buildId)}
     <div class="b"><span>{b.buildId === latest ? '★' : ''}</span><code>{b.buildId}</code><span class="muted">{new Date(b.createdAt).toLocaleString()} · {Object.keys(b.media).length} images · {b.warnings} warnings</span>
       {#if b.buildId !== latest}<button onclick={() => use(b.buildId)}>Use this build</button>{/if}</div>

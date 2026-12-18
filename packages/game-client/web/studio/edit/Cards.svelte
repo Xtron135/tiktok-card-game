@@ -48,7 +48,7 @@
 </script>
 
 <div class="ed">
-  <ListPane items={cards} selected={sel} onselect={(id) => (sel = id)} onadd={add} onduplicate={dup} ondelete={del} sub={(x) => `${x.id} · ${x.type} · ${x.rarity ?? 'common'} · cost ${x.cost}`} addText="+ New card" />
+  <ListPane items={cards} selected={sel} onselect={(id) => (sel = id)} onadd={add} onduplicate={dup} ondelete={del} sub={(x) => `${x.id} · ${x.type} · ${x.rarity ?? 'common'} · cost ${x.cost}`} tag={(x) => x.rarity ?? 'common'} addText="+ New card" />
   <div class="main">
     <Issues {pc} file={F} />
     {#if c && view}

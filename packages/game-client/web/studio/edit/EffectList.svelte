@@ -45,8 +45,9 @@
                 {:else if f.kind === 'status'}
                   <select value={e[f.key]} onchange={(ev) => setField(i, f, ev.currentTarget.value)}>
                     {#if e.op === 'removeStatus'}<option value="allDebuffs">all debuffs</option><option value="allBuffs">all buffs</option>{/if}
-                    {#each statuses as s (s.id)}<option value={s.id}>{s.name} ({s.kind})</option>{/each}
+                    {#each statuses as s (s.id)}<option value={s.id} title={s.description ?? ''}>{s.name} ({s.kind})</option>{/each}
                   </select>
+                  {#if statuses.find((s) => s.id === e[f.key])?.description}<small class="sd">{statuses.find((s) => s.id === e[f.key])?.description}</small>{/if}
                 {:else if f.kind === 'attr'}<select value={e[f.key]} onchange={(ev) => setField(i, f, ev.currentTarget.value)}>{#each pc.list('attributes') as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select>
                 {:else if f.kind === 'bool'}<input type="checkbox" checked={!!e[f.key]} onchange={(ev) => setField(i, f, ev.currentTarget.checked)} />
                 {:else if f.kind === 'num'}<input class="n" type="number" value={e[f.key]} onchange={(ev) => setField(i, f, Number(ev.currentTarget.value))} />
@@ -74,4 +75,5 @@
   label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #9aa3b8; }
   label span { display: flex; align-items: center; gap: 4px; } label.opt { opacity: .7; }
   .n { width: 80px; } .add { align-self: flex-start; font-size: 13px; }
+  .sd { color: #9fb0d0; font-size: 11px; max-width: 260px; }
 </style>

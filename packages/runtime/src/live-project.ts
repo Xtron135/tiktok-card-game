@@ -4,7 +4,7 @@
  * If the project has a build (.build/latest.json), the runtime loads that read-only snapshot (with art);
  * otherwise it falls back to the source files (no art) and says so.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 export type LiveProject = { sourceDir: string; contentDir: string; buildId: string | null; mediaDir: string | null; note: string | null };
@@ -39,4 +39,34 @@ export function resolveLiveProject(o: { appRoot: string; userdata: string; proje
   } catch { /* no build */ }
   const isStarter = src === join(o.appRoot, 'examples', 'starter-project');
   return { sourceDir: src, contentDir: src, buildId: null, mediaDir: null, note: note ?? (isStarter ? null : 'No build yet: playing the source files without art. Press "Build for Live" in Studio.') };
+}
+
+/** Newest modification time (ms) of a project's source files (everything except .build). */
+export function newestSourceMtime(dir: string): number {
+  let max = 0;
+  const walk = (d: string, depth: number) => {
+    let entries: import('node:fs').Dirent[];
+    try { entries = readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.name === '.build' || e.name.startsWith('.git')) continue;
+      const f = join(d, e.name);
+      if (e.isDirectory()) { if (depth < 6) walk(f, depth + 1); }
+      else { try { max = Math.max(max, statSync(f).mtimeMs); } catch { /* gone */ } }
+    }
+  };
+  walk(dir, 0);
+  return max;
+}
+
+/**
+ * Does the project need a (re)build before playing? true when it has no build yet, or when any source file
+ * (cards, monsters, gift rules, assets...) was saved after the latest build was made.
+ */
+export function buildIsStale(projectDir: string): boolean {
+  try {
+    const latest = JSON.parse(readFileSync(join(projectDir, '.build', 'latest.json'), 'utf8')) as { createdAt?: unknown };
+    const at = typeof latest.createdAt === 'string' ? Date.parse(latest.createdAt) : NaN;
+    if (!Number.isFinite(at)) return true;
+    return newestSourceMtime(projectDir) > at + 1000;
+  } catch { return true; }
 }

@@ -8,6 +8,8 @@ import type { BoardView } from '../../../runtime/src/leaderboard.ts';
 import type { TikTokView } from '../../../runtime/src/tiktok.ts';
 import type { GiftAlert } from '../../../runtime/src/session.ts';
 import type { RulesView } from '../../../runtime/src/rules-view.ts';
+import type { FxBatch } from '../../../runtime/src/fx.ts';
+import type { VisualView } from '../../../runtime/src/visual.ts';
 
 const V = 1;
 type Pending = { resolve: (r: { ok: boolean; error?: string }) => void };
@@ -21,7 +23,7 @@ export type Health = {
   overlays: { path: string; name: string; size: string }[];
   characters: { id: string; name: string; description: string; maxHp: number }[];
 };
-export type { BoardView, GiftAlert, QueueView, LogEntry, GameView, RulesView };
+export type { BoardView, GiftAlert, QueueView, LogEntry, GameView, RulesView, FxBatch, VisualView };
 
 export class Connection {
   status = $state<'connecting' | 'online' | 'offline'>('connecting');
@@ -36,6 +38,8 @@ export class Connection {
   constructor(topics: string[]) { this.topics = topics; }
 
   get game(): GameView | null { return (this.data['game.state'] as GameView | undefined) ?? null; }
+  get fx(): FxBatch[] { return (this.data['game.fx'] as FxBatch[] | undefined) ?? []; }
+  get visual(): VisualView | null { return (this.data['settings.visual'] as VisualView | undefined) ?? null; }
   get log(): LogEntry[] { return (this.data['game.log'] as LogEntry[] | undefined) ?? []; }
   get health(): Health | null { return (this.data['runtime.health'] as Health | undefined) ?? null; }
   get difficulties(): string[] { return this.health?.difficulties ?? ['normal']; }
@@ -91,4 +95,4 @@ export class Connection {
 }
 
 /** The game view's connection. */
-export const conn = new Connection(['game.state', 'game.log', 'runtime.health', 'queues.superAttack', 'queues.actions']);
+export const conn = new Connection(['game.state', 'game.log', 'game.fx', 'settings.visual', 'runtime.health', 'queues.superAttack', 'queues.actions']);

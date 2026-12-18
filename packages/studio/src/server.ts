@@ -22,7 +22,9 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2',
 };
 
-export type StudioOptions = { store: ProjectStore; staticDir: string; userdata: string; port?: number; host?: string };
+export type StudioOptions = { store: ProjectStore; staticDir: string; userdata: string; port?: number; host?: string;
+  /** POST /api/app/switch ("▶ Play" button): set when started by the launcher; returns false if not possible. */
+  onSwitch?: ((to: 'game') => boolean) | undefined };
 export type RunningStudio = { server: Server; port: number; url: string; close(): Promise<void> };
 
 const local = (origin: string | undefined) => {
@@ -60,7 +62,11 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
     if (m !== 'GET' && (req.headers['x-tcg-studio'] !== '1' || !local(req.headers.origin))) throw new StudioError('Forbidden', 403);
     const parts = url.pathname.split('/').filter(Boolean).slice(1); // after "api"
     const [a, id, b, c] = parts;
-    if (a === 'info' && m === 'GET') return send(res, 200, { categories: CATEGORIES, artSlots: ART_SLOTS, liveProject: await liveProject() });
+    if (a === 'info' && m === 'GET') return send(res, 200, { categories: CATEGORIES, artSlots: ART_SLOTS, liveProject: await liveProject(), canSwitch: !!o.onSwitch });
+    if (a === 'app' && id === 'switch' && m === 'POST') {
+      if (!o.onSwitch?.('game')) throw new StudioError('Start the Studio with run.bat (menu Studio) to switch to the game from here.', 409);
+      return send(res, 200, { ok: true, url: 'http://127.0.0.1:7420/game.html' });
+    }
     if (a === 'projects' && !id) {
       if (m === 'GET') return send(res, 200, { projects: await store.list(), liveProject: await liveProject() });
       if (m === 'POST') { const q = await json(req, z.object({ name: z.string().min(1).max(100) })); return send(res, 201, await store.create(q.name)); }

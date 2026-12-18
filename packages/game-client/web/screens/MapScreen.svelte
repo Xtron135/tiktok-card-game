@@ -44,7 +44,7 @@
   .nodes { position: absolute; top: 60px; }
   .node { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; padding: 0; border-radius: 50%; font-size: 26px; background: #1c2130; }
   .node.boss { width: 96px; height: 96px; margin: -48px 0 0 -48px; font-size: 48px; }
-  .node.available { border: 3px solid #ffd75e; box-shadow: 0 0 16px #ffd75e88; opacity: 1; }
+  .node.available { border: 3px solid var(--accent); box-shadow: 0 0 16px #ffd75e88; opacity: 1; }
   .node.current { border: 3px solid #4fae66; background: #24402c; opacity: 1; }
   .node.visited { background: #2a3142; opacity: .55; }
   .node.locked:disabled { opacity: .7; }

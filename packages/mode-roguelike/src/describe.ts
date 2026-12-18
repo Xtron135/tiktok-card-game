@@ -82,3 +82,12 @@ function describeOne(c: Content | null, e: EffectOp): string {
     case 'randomOf': return `One of: ${e.options.map((o) => describeEffects(c, o.effects)).join(' / ')}`;
   }
 }
+
+/** How long a buff/debuff lasts, in plain words (for editors and tooltips). */
+export function statusLasts(s: { stacking: string; decay?: { when: string; by: number | 'all' } | undefined }): string {
+  const when = s.decay?.when === 'turnStart' ? 'at the start of each turn' : 'at the end of each turn';
+  if (!s.decay || s.decay.when === 'never') return s.stacking === 'none' ? 'Stays for the whole fight.' : 'Stays for the whole fight (stacks add up).';
+  if (s.decay.by === 'all') return `Removed ${when.replace('each', 'the next')}.`;
+  if (s.stacking === 'duration') return `Lasts as many turns as its stacks (−${s.decay.by} ${when}).`;
+  return `Stacks drop by ${s.decay.by} ${when}.`;
+}

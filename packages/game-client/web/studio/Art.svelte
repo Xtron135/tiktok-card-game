@@ -1,8 +1,10 @@
 <script lang="ts">
   import { act, call, toast, type ArtSlot, type AssetView, type ProjectSummary } from './api.svelte.ts';
+  import { tagColor, tagSort } from './edit/tags.ts';
   let { project, slots, categories }: { project: ProjectSummary; slots: ArtSlot[]; categories: string[] } = $props();
   let slot = $state('cards');
-  let items = $state<{ id: string; name: string; assetId: string | null }[]>([]);
+  let items = $state<{ id: string; name: string; assetId: string | null; text: string; tag: string; lasts?: string }[]>([]);
+  let only = $state('');
   let assets = $state<AssetView[]>([]);
   let q = $state('');
   const cur = $derived(slots.find((s) => s.file === slot));
@@ -12,7 +14,9 @@
   }
   $effect(() => { void slot; void project.id; void load(); });
   const options = $derived([...assets].sort((x, y) => Number(y.category === cur?.category) - Number(x.category === cur?.category) || x.name.localeCompare(y.name)));
-  const shown = $derived(q ? items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase())) : items);
+  const tags = $derived([...new Set(items.map((i) => i.tag).filter(Boolean))].sort(tagSort));
+  $effect(() => { void slot; only = ''; });
+  const shown = $derived(items.filter((i) => (!q || `${i.name} ${i.id} ${i.text}`.toLowerCase().includes(q.toLowerCase())) && (!only || i.tag === only)));
   async function assign(itemId: string, assetId: string | null) {
     if (await act(call('PUT', `projects/${project.id}/art/${slot}`, { itemId, assetId }))) { const it = items.find((x) => x.id === itemId); if (it) it.assetId = assetId; }
   }
@@ -30,12 +34,19 @@
     {#each slots as s (s.file)}<button class:on={slot === s.file} onclick={() => (slot = s.file)}>{s.label}</button>{/each}
     <input class="q" placeholder="Search…" bind:value={q} />
   </div>
+  {#if tags.length > 1}<div class="row tags">{#each tags as t (t)}<button class="tg" class:sel={only === t} style:--c={tagColor(t)} onclick={() => (only = only === t ? '' : t)}>{t} <small>{items.filter((i) => i.tag === t).length}</small></button>{/each}</div>{/if}
+  {#if slot === 'statuses'}<p class="muted small">Buffs and debuffs work the same way on the player and on monsters: whoever has it gets the effect. Their effects are fixed for now (custom buffs/debuffs come later); here you only pick their icons.</p>{/if}
   <p class="muted small">Pick an image for each item, or upload one straight onto it. Changes are saved at once; press <b>Build for Live</b> to put them in the game. {categories.length ? '' : ''}</p>
   <div class="list">
     {#each shown as it (it.id)}
       <div class="item">
         <div class="pic">{#if it.assetId && thumb(it.assetId)}<img src={thumb(it.assetId)} alt="" />{:else if it.assetId}<span class="miss" title="Image not in the library">⚠</span>{:else}<span class="none">no art</span>{/if}</div>
-        <div class="nm"><b>{it.name}</b><small>{it.id}</small></div>
+        <div class="nm" style:--c={tagColor(it.tag)}>
+          <b>{it.name}{#if it.tag}<span class="tag">{it.tag}</span>{/if}</b>
+          {#if it.text}<span class="desc">{it.text}</span>{/if}
+          {#if it.lasts}<span class="lasts">⏱ {it.lasts}</span>{/if}
+          <small>{it.id}</small>
+        </div>
         <select value={it.assetId ?? ''} onchange={(e) => assign(it.id, e.currentTarget.value || null)}>
           <option value="">(placeholder)</option>
           {#each options as a (a.id)}<option value={a.id}>{a.name} · {a.category}</option>{/each}
@@ -56,4 +67,8 @@
   .pic img { width: 100%; height: 100%; object-fit: contain; } .none { font-size: 11px; color: #667; } .miss { color: #f0c060; font-size: 24px; }
   .nm { display: flex; flex-direction: column; } .nm small { color: #8b93a7; font-size: 12px; }
   .btn { cursor: pointer; background: #2a3142; border: 1px solid #4a5570; border-radius: 8px; padding: 7px 12px; font-size: 14px; }
+  .nm { display: flex; flex-direction: column; gap: 2px; border-left: 4px solid var(--c); padding-left: 10px; }
+  .nm b { color: var(--c); } .tag { font-size: 11px; margin-left: 8px; padding: 1px 7px; border-radius: 8px; border: 1px solid var(--c); font-weight: 500; }
+  .desc { color: #d8dce6; font-size: 13px; } .lasts { color: #9fb0d0; font-size: 12px; }
+  .tags { margin-top: 8px; } .tg { font-size: 12px; padding: 2px 10px; border-radius: 10px; border: 1px solid var(--c); color: var(--c); background: transparent; } .tg.sel { background: var(--c); color: #111; }
 </style>

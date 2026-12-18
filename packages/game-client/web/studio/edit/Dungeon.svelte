@@ -48,8 +48,8 @@
           <label>Floors (rows)<input class="n" type="number" min="3" max="30" value={act.map.rows} onchange={(e) => setMap({ rows: Number(e.currentTarget.value) })} /></label>
           <label>Width (columns)<input class="n" type="number" min="1" max="9" value={act.map.columns} onchange={(e) => setMap({ columns: Number(e.currentTarget.value) })} /></label>
           <label>Paths<input class="n" type="number" min="1" max="8" value={act.map.paths} onchange={(e) => setMap({ paths: Number(e.currentTarget.value) })} /></label>
-          <label>Easy fights first<input class="n" type="number" min="0" value={act.easyFirstN ?? 3} onchange={(e) => setAct({ easyFirstN: Number(e.currentTarget.value) })} /></label>
-          <label>Hard fights from floor<input class="n" type="number" min="0" value={act.hardFromRow ?? ''} onchange={(e) => setAct({ hardFromRow: e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value) })} /></label>
+          <label>Easy summons first<input class="n" type="number" min="0" value={act.easyFirstN ?? 3} onchange={(e) => setAct({ easyFirstN: Number(e.currentTarget.value) })} /></label>
+          <label>Hard summons from floor<input class="n" type="number" min="0" value={act.hardFromRow ?? ''} onchange={(e) => setAct({ hardFromRow: e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value) })} /></label>
         </div>
         <table>
           <thead><tr><th>Floors</th>{#each ROOMS.filter((r) => r !== 'boss') as r (r)}<th>{r}</th>{/each}<th></th></tr></thead>
@@ -85,7 +85,7 @@
         <Json value={act.map} onchange={(v) => setAct({ map: v })} label="Edit fixed map (JSON)" />
       {/if}
 
-      <h3>Fights in this act</h3>
+      <h3>Summons in this act</h3>
       {#each TIERS as t (t)}
         <div class="row"><span class="tier">{t}</span>
           {#each encs.filter((e) => allTiers || e.tier === t || (act.encounterPools?.[t] ?? []).includes(e.id)) as e (e.id)}
@@ -93,7 +93,7 @@
           {/each}
         </div>
       {/each}
-      <label class="chk"><input type="checkbox" bind:checked={allTiers} /> Also show fights made for other tiers (dimmed)</label>
+      <label class="chk"><input type="checkbox" bind:checked={allTiers} /> Also show summons made for other tiers (dimmed)</label>
       <h3>Events in this act</h3>
       <div class="row">{#each pc.list('events') as e (e.id)}<label class="chk"><input type="checkbox" checked={(act.eventPool ?? []).includes(e.id)} onchange={(ev) => setAct({ eventPool: toggle(act.eventPool, e.id, ev.currentTarget.checked) })} />{e.title}</label>{/each}</div>
     {/if}

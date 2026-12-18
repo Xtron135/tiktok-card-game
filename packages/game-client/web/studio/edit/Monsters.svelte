@@ -42,16 +42,16 @@
   const intentNames = (ids: string[]) => ids;
 
   function eUpd(patch: Record<string, unknown>) { if (!en) return; const n = { ...en, ...patch }; for (const [k, v] of Object.entries(patch)) if (v === undefined) delete n[k]; put('encounters', en.id, n); }
-  function eAdd() { const id = uniqueId('new_fight', pc.ids('encounters')); pc.files.encounters = [...encs, { id, name: 'New fight', tier: 'normal', monsters: [pc.ids(F)[0]] }]; pc.touch('encounters'); esel = id; }
+  function eAdd() { const id = uniqueId('new_summon', pc.ids('encounters')); pc.files.encounters = [...encs, { id, name: 'New summon', tier: 'normal', monsters: [pc.ids(F)[0]] }]; pc.touch('encounters'); esel = id; }
   function eDel(id: string) { pc.files.encounters = encs.filter((x) => x.id !== id); pc.touch('encounters'); esel = pc.list('encounters')[0]?.id ?? null; }
   const usedIn = $derived(m ? encs.filter((e) => (e.monsters as string[]).includes(m.id)).map((e) => e.name ?? e.id) : []);
 </script>
 
-<nav class="sub"><button class:on={view === 'monsters'} onclick={() => (view = 'monsters')}>Monsters & bosses</button><button class:on={view === 'encounters'} onclick={() => (view = 'encounters')}>Fights (which monsters appear together)</button></nav>
+<nav class="sub"><button class:on={view === 'monsters'} onclick={() => (view = 'monsters')}>Monsters & bosses</button><button class:on={view === 'encounters'} onclick={() => (view = 'encounters')}>Summons (monsters that appear together)</button></nav>
 
 {#if view === 'monsters'}
 <div class="ed">
-  <ListPane items={mons} selected={sel} onselect={(id) => (sel = id)} onadd={add} onduplicate={dup} ondelete={del} sub={(x) => `${x.id} · ${x.category ?? 'normal'} · HP ${typeof x.maxHp === 'number' ? x.maxHp : `${x.maxHp.min}-${x.maxHp.max}`}`} addText="+ New monster" />
+  <ListPane items={mons} selected={sel} onselect={(id) => (sel = id)} onadd={add} onduplicate={dup} ondelete={del} sub={(x) => `${x.id} · ${x.category ?? 'normal'} · HP ${typeof x.maxHp === 'number' ? x.maxHp : `${x.maxHp.min}-${x.maxHp.max}`}`} tag={(x) => x.category ?? 'normal'} addText="+ New monster" />
   <div class="main">
     <Issues {pc} file={F} />
     {#if m}
@@ -70,7 +70,7 @@
       </div>
       <div class="row"><span class="lbl">Starts with:</span>
         {#each m.startingStatuses ?? [] as s, i (i)}
-          <select value={s.status} onchange={(e) => { const a = [...m.startingStatuses]; a[i] = { ...s, status: e.currentTarget.value }; upd({ startingStatuses: a }); }}>{#each pc.list('statuses') as st (st.id)}<option value={st.id}>{st.name}</option>{/each}</select>
+          <select value={s.status} onchange={(e) => { const a = [...m.startingStatuses]; a[i] = { ...s, status: e.currentTarget.value }; upd({ startingStatuses: a }); }}>{#each pc.list('statuses') as st (st.id)}<option value={st.id} title={st.description ?? ''}>{st.name} ({st.kind})</option>{/each}</select>
           <input class="n" type="number" value={s.stacks} onchange={(e) => { const a = [...m.startingStatuses]; a[i] = { ...s, stacks: Number(e.currentTarget.value) }; upd({ startingStatuses: a }); }} />
           <button onclick={() => upd({ startingStatuses: m.startingStatuses.filter((_: unknown, n: number) => n !== i) })}>✕</button>
         {/each}
@@ -131,14 +131,14 @@
         <label>Max gift damage / turn<input class="n" type="number" min="1" value={m.giftProtection?.maxGiftDamagePerTurn ?? ''} onchange={(e) => upd({ giftProtection: { ...m.giftProtection, maxGiftDamagePerTurn: Number(e.currentTarget.value) || undefined } })} /></label>
         <label class="chk"><input type="checkbox" checked={!!m.giftProtection?.immuneToExecute} onchange={(e) => upd({ giftProtection: { ...m.giftProtection, immuneToExecute: e.currentTarget.checked || undefined } })} /> Immune to execute (Lion)</label>
       </div>
-      {#if usedIn.length}<p class="muted">Appears in fights: {usedIn.join(', ')}</p>{:else}<p class="warn">Not in any fight yet: add it under "Fights" or it never appears.</p>{/if}
+      {#if usedIn.length}<p class="muted">Appears in summons: {usedIn.join(', ')}</p>{:else}<p class="warn">Not in any summon yet: add it under "Summons" or it never appears.</p>{/if}
       <Json value={m} onchange={(v) => put(F, m.id, { ...v, id: m.id })} />
     {:else}<p class="muted">Pick a monster or press New monster.</p>{/if}
   </div>
 </div>
 {:else}
 <div class="ed">
-  <ListPane items={encs} selected={esel} onselect={(id) => (esel = id)} onadd={eAdd} ondelete={eDel} label={(x) => x.name ?? x.id} sub={(x) => `${x.tier} · ${(x.monsters as string[]).join(', ')}`} addText="+ New fight" />
+  <ListPane items={encs} selected={esel} onselect={(id) => (esel = id)} onadd={eAdd} ondelete={eDel} label={(x) => x.name ?? x.id} sub={(x) => `${x.tier} · ${(x.monsters as string[]).map((id) => mons.find((m2) => m2.id === id)?.name ?? id).join(', ')}`} tag={(x) => x.tier} addText="+ New summon" />
   <div class="main">
     <Issues {pc} file="encounters" />
     {#if en}
@@ -155,7 +155,7 @@
         {/each}
         {#if en.monsters.length < 6}<button onclick={() => eUpd({ monsters: [...en.monsters, mons[0]?.id] })}>+ monster</button>{/if}
       </div>
-      <p class="muted">Which acts use this fight is set in the Dungeon tab (fight pools per tier).</p>
+      <p class="muted">Which acts use this summon is set in the Dungeon tab (summons per tier).</p>
     {/if}
   </div>
 </div>

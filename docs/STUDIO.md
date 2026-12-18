@@ -32,7 +32,10 @@ The Studio and the game (`run.bat game`, port 7420) are separate programs. You c
 
 Tabs for cards, monsters, characters (heroes), relics, potions, statuses and events. For each item you can pick an
 existing asset from the list, or press **Upload** on the item to upload and assign in one step. "No art" items keep
-the plain coloured look.
+the plain coloured look. Items are colour-coded (cards by rarity, monsters by normal/elite/boss, statuses by
+buff/debuff) and the coloured chips above the list filter them. The **Statuses** list shows what each buff/debuff
+does and how long it lasts. Buffs/debuffs work the same on the player and on monsters (whoever has it gets the
+effect). Their effects are fixed for now; a fully custom buff/debuff editor is planned after all phases.
 
 ## 4. Build tab
 
@@ -53,16 +56,21 @@ the plain coloured look.
   | backgrounds | 1920 px |
 
 - **Use for LIVE** tells the game which project to load (saved in `userdata\settings\live.json`). Next time you run
-  `run.bat game` it loads that project's newest build. If the project has no build yet, the game uses its source
+  `run.bat game` it loads that project's newest build. If you saved changes in Studio after that build (gift rules, cards, art...),
+  `run.bat game` makes a fresh build by itself first, so the game always plays your latest saved version. A game that
+  is already running only picks up changes after a restart. If that build fails, the game plays the old build and
+  says why in its window. If the project has no build yet, the game uses its source
   files without art and says so in the window.
 - **Rollback**: the builds list has **Use this build** on older builds.
 
 ## 5. Content editors (Phase 7)
 
 Tabs **Cards**, **Monsters**, **Events & shops**, **Dungeon** and **Gift rules** edit the project's JSON for you.
-Each tab shows a dot when it has unsaved changes; press **Save** at the top of the tab. A save is checked like a
+Lists (cards, monsters, summons) are colour-coded by rarity / tier, and the coloured chips above each list filter
+it (pick one or more; **all** clears). When you pick a buff/debuff in the effect builder its description shows under
+the box. Each tab shows a dot when it has unsaved changes; press **Save** at the top of the tab. A save is checked like a
 build (same loader and cross-checks the game uses), so if anything would break the game (a card type that does not
-exist, a deck card you deleted, a fight with a missing monster, a gift rule using a missing buff) **nothing is
+exist, a deck card you deleted, a summon with a missing monster, a gift rule using a missing buff) **nothing is
 written** and the problems are listed. **Undo changes** reloads the file from disk.
 
 - **Effect builder** (cards, monster moves, events, gift rules): pick an effect (deal damage, block, heal, buff,
@@ -75,11 +83,11 @@ written** and the problems are listed. **Undo changes** reloads the file from di
 - **Monsters**: HP (fixed or range), kind (normal/elite/boss), starting block and buffs, gold drop, moves (intents)
   with effects and icon, phases (fixed order with loop point, random by weight, or JSON conditions) incl. boss
   phases that start under an HP %, gift protection (resistance %, max gift damage per turn, immune to execute).
-  **Fights** sub-tab: which monsters appear together and their tier.
+  **Summons** sub-tab: which monsters appear together and their tier (colour-coded).
 - **Events & shops**: event pages, choices (button text, effects, next page, optional requirement), weight, first
   act, once per run. Shops: rows of cards/relics/potions with pool, count, price range, sale chance; remove-card price.
 - **Dungeon**: acts (map size, paths, room-type chances per floor band, fixed floors, min floors for elite/shop/rest,
-  never-twice-in-a-row), which fights/events/shop each act uses, difficulties (monster HP/damage %, gold, heal after
+  never-twice-in-a-row), which summons/events/shop each act uses, difficulties (monster HP/damage %, gold, heal after
   boss) and rewards. A **map preview** draws a random map from the current settings (🎲 for another).
 - **Gift rules**: which gifts (names, coin range), how they are counted (each gift, add up coins with a time window,
   every N coins/gifts goal, combos in any order or in sequence), what happens (effects with `coins`/`qty`), when

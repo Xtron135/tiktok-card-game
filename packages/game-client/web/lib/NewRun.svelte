@@ -28,7 +28,7 @@
   .newrun { display: flex; flex-direction: column; align-items: center; gap: 20px; }
   .chars { display: flex; gap: 20px; }
   .char { width: 300px; min-height: 150px; display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; font-size: 22px; }
-  .char.sel { border-color: #ffd75e; box-shadow: 0 0 0 3px #ffd75e; }
+  .char.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent); }
   .desc { font-size: 15px; color: #b8bfd0; }
   .row { display: flex; gap: 12px; }
   select { font: inherit; font-size: 20px; background: #2a3142; color: inherit; border: 1px solid #4a5570; border-radius: 8px; padding: 8px; }

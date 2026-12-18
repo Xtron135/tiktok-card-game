@@ -11,6 +11,7 @@
   import Dungeon from './edit/Dungeon.svelte';
   import GiftRules from './edit/GiftRules.svelte';
   import { ProjectContent } from './edit/content.svelte.ts';
+  import { GAME_URL, waitAndGo } from '../lib/switch.ts';
 
   let projects = $state<ProjectSummary[]>([]);
   let liveProject = $state<string | null>(null);
@@ -65,12 +66,29 @@
     if (fileInput) fileInput.value = '';
   }
   const cur = $derived(projects.find((p) => p.id === selected) ?? null);
+
+  /** ▶ Play: close the Studio and start the game with this project (the launcher builds changes first). */
+  let switching = false;
+  async function play() {
+    if (switching) return;
+    if (pc?.anyDirty && !confirm('You have unsaved changes in the editors. Play without them?')) return;
+    const id = cur?.id ?? liveProject;
+    if (!id) { toast.show('Make or pick a project first', true); return; }
+    if (id !== liveProject && !confirm(`Play "${cur?.name ?? id}"? It becomes the project used for LIVE.`)) return;
+    switching = true;
+    try {
+      if (id !== liveProject && !(await act(call('POST', `projects/${id}/use-live`)))) return;
+      if (!(await act(call('POST', 'app/switch')))) return;
+      await waitAndGo(GAME_URL, 'Starting the game…', 'Building your latest saved changes first (usually a few seconds).');
+    } finally { switching = false; }
+  }
 </script>
 
 <div class="studio">
   <aside>
     <h1>🎨 Studio</h1>
-    <p class="muted small">Edit here, then <b>Build for Live</b>. A running LIVE is never changed by Studio.</p>
+    <button class="primary playbtn" onclick={play} title="Close the Studio and play this project (builds your saved changes first)">▶ Play{cur && cur.id !== liveProject ? ` “${cur.name}”` : ''}</button>
+    <p class="muted small">Save your edits, then press <b>▶ Play</b>: the Studio closes and the game starts with your latest saved changes. In the game, <b>✎ Studio</b> brings you back.</p>
     <div class="new"><input placeholder="New project name" bind:value={newName} onkeydown={(e) => e.key === 'Enter' && create()} /><button class="primary" onclick={create}>New</button></div>
     <label class="imp">⬆ Import .tcgpack<input type="file" accept=".tcgpack,.zip" bind:this={fileInput} onchange={importPack} hidden /></label>
     <div class="list">
@@ -114,6 +132,7 @@
 </div>
 
 <style>
+  .playbtn { width: 100%; font-size: 18px; padding: 10px; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .studio { display: grid; grid-template-columns: 300px 1fr; min-height: 100%; }
   aside { background: #11141c; border-right: 1px solid #2a3142; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
   h1 { font-size: 22px; margin: 0; } .small { font-size: 12px; margin: 0; }
@@ -129,6 +148,7 @@
   .offline { background: #6f2f2f; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #24402c; border: 1px solid #4fae66; padding: 10px 18px; border-radius: 10px; max-width: 80vw; z-index: 50; }
   .toast.err { background: #6f2f2f; border-color: #ae4f4f; }
+  :global(html) { color-scheme: dark; }
   :global(.card) { background: #141824; border: 1px solid #2a3142; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
   :global(.card h2) { font-size: 17px; margin: 0 0 10px; }
 </style>

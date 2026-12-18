@@ -1,53 +1,203 @@
 {
   "schemaVersion": 1,
-  "tiers": ["combo", "specificGift", "valueThreshold", "fallback"],
+  "tiers": [
+    "combo",
+    "specificGift",
+    "valueThreshold",
+    "fallback"
+  ],
   "rules": [
     {
       "id": "five_roses_heal",
-      "name": "5 Roses (same viewer, 10 s) = Heal 10",
+      "name": "5 Roses (same viewer, 5 s) = Heal 10",
       "tier": "combo",
-      "filter": { "gifts": ["Rose"] },
-      "aggregation": { "mode": "combo", "scope": "viewer", "combo": { "kind": "multiset", "requires": [{ "gift": "Rose", "qty": 5 }], "withinMs": 10000, "repeatable": true, "strategy": "hold" } },
-      "action": { "effects": [{ "op": "heal", "amount": 10, "target": "player" }], "label": "{user}: Heal 10", "timing": "immediate", "priority": 5 }
+      "filter": {
+        "gifts": [
+          "Rose"
+        ]
+      },
+      "aggregation": {
+        "mode": "combo",
+        "scope": "viewer",
+        "combo": {
+          "kind": "multiset",
+          "requires": [
+            {
+              "gift": "Rose",
+              "qty": 5
+            }
+          ],
+          "withinMs": 5000,
+          "repeatable": true,
+          "strategy": "hold"
+        }
+      },
+      "action": {
+        "effects": [
+          {
+            "op": "heal",
+            "amount": 10,
+            "target": "player"
+          }
+        ],
+        "label": "{user}: Heal 10",
+        "timing": "immediate",
+        "priority": 5
+      }
     },
     {
       "id": "rose_heart_block",
       "name": "Rose + Finger Heart = +10 Block right away",
       "tier": "combo",
-      "filter": { "gifts": ["Rose", "Finger Heart"] },
-      "aggregation": { "mode": "combo", "scope": "viewer", "combo": { "kind": "multiset", "requires": [{ "gift": "Rose", "qty": 1 }, { "gift": "Finger Heart", "qty": 1 }], "withinMs": 8000, "repeatable": true, "strategy": "parallel" } },
-      "action": { "effects": [{ "op": "gainBlock", "amount": 10, "target": "player" }], "label": "{user}: +10 Block", "timing": "immediate" }
+      "filter": {
+        "gifts": [
+          "Rose",
+          "Finger Heart"
+        ]
+      },
+      "aggregation": {
+        "mode": "combo",
+        "scope": "viewer",
+        "combo": {
+          "kind": "multiset",
+          "requires": [
+            {
+              "gift": "Rose",
+              "qty": 1
+            },
+            {
+              "gift": "Finger Heart",
+              "qty": 1
+            }
+          ],
+          "withinMs": 5000,
+          "repeatable": true,
+          "strategy": "parallel"
+        }
+      },
+      "action": {
+        "effects": [
+          {
+            "op": "gainBlock",
+            "amount": 10,
+            "target": "player"
+          }
+        ],
+        "label": "{user}: +10 Block",
+        "timing": "immediate"
+      }
     },
     {
       "id": "perfume_power",
       "name": "Perfume = +20 damage on the next attack",
       "tier": "specificGift",
-      "filter": { "gifts": ["Perfume"] },
-      "aggregation": { "mode": "individual", "expandQuantity": true },
-      "action": { "effects": [{ "op": "modifyNext", "scope": "playerAttack", "add": { "formula": "coins" } }], "label": "+{coins} damage on next attack", "timing": "nextPlayerAttack", "merge": true }
+      "filter": {
+        "gifts": [
+          "Perfume"
+        ]
+      },
+      "aggregation": {
+        "mode": "individual",
+        "expandQuantity": true
+      },
+      "action": {
+        "effects": [
+          {
+            "op": "modifyNext",
+            "scope": "playerAttack",
+            "add": {
+              "formula": "coins"
+            }
+          }
+        ],
+        "label": "+{coins} damage on next attack",
+        "timing": "nextPlayerAttack",
+        "merge": true
+      }
     },
     {
       "id": "lion_execute",
       "name": "Lion = next attack executes (not bosses)",
       "tier": "specificGift",
-      "filter": { "gifts": ["Lion"] },
-      "aggregation": { "mode": "individual", "expandQuantity": false },
-      "action": { "effects": [{ "op": "modifyNext", "scope": "playerAttack", "execute": true }], "label": "{user}: EXECUTE on next attack", "timing": "nextPlayerAttack", "priority": 10 }
+      "filter": {
+        "gifts": [
+          "Lion"
+        ]
+      },
+      "aggregation": {
+        "mode": "individual",
+        "expandQuantity": false
+      },
+      "action": {
+        "effects": [
+          {
+            "op": "modifyNext",
+            "scope": "playerAttack",
+            "execute": true
+          }
+        ],
+        "label": "{user}: EXECUTE on next attack",
+        "timing": "nextPlayerAttack",
+        "priority": 10
+      }
     },
     {
       "id": "community_goal",
       "name": "Every 30 coins from everyone = 8 damage to ALL monsters",
       "tier": "valueThreshold",
       "claim": "shared",
-      "aggregation": { "mode": "threshold", "scope": "community", "window": { "type": "session" }, "threshold": { "every": 30, "basis": "coins", "remainder": "carryOver" } },
-      "action": { "effects": [{ "op": "damage", "amount": 8, "target": "allEnemies" }], "label": "Community goal: 8 damage to ALL", "timing": "immediate" }
+      "aggregation": {
+        "mode": "threshold",
+        "scope": "community",
+        "window": {
+          "type": "session"
+        },
+        "threshold": {
+          "every": 30,
+          "basis": "coins",
+          "remainder": "carryOver"
+        }
+      },
+      "action": {
+        "effects": [
+          {
+            "op": "damage",
+            "amount": 8,
+            "target": "allEnemies"
+          }
+        ],
+        "label": "Community goal: 8 damage to ALL",
+        "timing": "immediate"
+      }
     },
     {
       "id": "coins_to_damage",
       "name": "Any other gift: coins = damage (same viewer, 1.5 s debounce)",
       "tier": "fallback",
-      "aggregation": { "mode": "totalValue", "scope": "viewer", "window": { "type": "debounce", "idleMs": 1500, "maxWaitMs": 5000 } },
-      "action": { "effects": [{ "op": "damage", "amount": { "formula": "coins", "min": 1, "max": 40 }, "target": "frontEnemy" }], "label": "{user}: {amount} damage", "timing": "immediate" }
+      "aggregation": {
+        "mode": "totalValue",
+        "scope": "viewer",
+        "window": {
+          "type": "debounce",
+          "idleMs": 1500,
+          "maxWaitMs": 5000
+        }
+      },
+      "action": {
+        "effects": [
+          {
+            "op": "damage",
+            "amount": {
+              "formula": "coins",
+              "min": 1,
+              "max": 40
+            },
+            "target": "frontEnemy"
+          }
+        ],
+        "label": "{user}: {amount} damage",
+        "timing": "immediate"
+      }
     },
     {
       "id": "troll_monster_buff",
@@ -55,23 +205,64 @@
       "enabled": false,
       "tier": "specificGift",
       "side": "helpMonsters",
-      "filter": { "gifts": ["TikTok"] },
-      "aggregation": { "mode": "individual" },
-      "action": { "effects": [{ "op": "modifyNext", "scope": "monsterAttack", "add": 3 }], "timing": "nextMonsterAttack" }
+      "filter": {
+        "gifts": [
+          "TikTok"
+        ]
+      },
+      "aggregation": {
+        "mode": "individual"
+      },
+      "action": {
+        "effects": [
+          {
+            "op": "modifyNext",
+            "scope": "monsterAttack",
+            "add": 3
+          }
+        ],
+        "timing": "nextMonsterAttack"
+      }
     }
   ],
   "queues": {
-    "giftQueue": { "capacity": 5000, "overflow": "spillToJournal" },
-    "actionQueue": { "capacity": 500, "overflow": "dropLowestPriority", "policy": "priority", "executionDelayMs": 600, "defaultExpiryMs": 90000, "keepCompleted": 200 }
+    "giftQueue": {
+      "capacity": 5000,
+      "overflow": "spillToJournal"
+    },
+    "actionQueue": {
+      "capacity": 500,
+      "overflow": "dropLowestPriority",
+      "policy": "priority",
+      "executionDelayMs": 600,
+      "defaultExpiryMs": 90000,
+      "keepCompleted": 200
+    }
   },
   "balancing": {
     "maxValuePerAction": 100,
     "maxValuePerViewerPerMinute": 400,
-    "globalRate": { "valuePerSecond": 60, "burst": 300 },
+    "globalRate": {
+      "valuePerSecond": 60,
+      "burst": 300
+    },
     "playerMinHpFromGifts": 1,
     "maxGiftStatusStacks": 10,
-    "allowedSides": ["helpPlayer", "helpMonsters", "neutral"]
+    "allowedSides": [
+      "helpPlayer",
+      "helpMonsters",
+      "neutral"
+    ]
   },
-  "superAttack": { "enabled": true, "threshold": 10, "countBasis": "actions", "countFilter": "all", "include": "all", "triggerOn": "attackCard", "skipMonsterTurns": 1, "allowOnBoss": true },
+  "superAttack": {
+    "enabled": true,
+    "threshold": 10,
+    "countBasis": "actions",
+    "countFilter": "all",
+    "include": "all",
+    "triggerOn": "attackCard",
+    "skipMonsterTurns": 1,
+    "allowOnBoss": true
+  },
   "giftValueOverrides": {}
 }

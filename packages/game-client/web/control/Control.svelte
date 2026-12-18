@@ -8,7 +8,13 @@
   import Boards from './Boards.svelte';
   import Overlays from './Overlays.svelte';
   import Rules from './Rules.svelte';
+  import Look from './Look.svelte';
+  import { STUDIO_URL, waitAndGo } from '../lib/switch.ts';
   onMount(() => c.connect());
+  async function toStudio() {
+    if (!confirm('Stop the game and open the Studio?\n\nThe current run, TikTok connection and gift queue stop (leaderboards are saved). Press Play in the Studio to come back.')) return;
+    if (await cmd('app.switch', { to: 'studio' })) await waitAndGo(STUDIO_URL, 'Opening the Studio…');
+  }
   const g = $derived(c.game);
   let box: HTMLDivElement | undefined = $state();
   const lines = $derived(c.log.slice(-120));
@@ -37,7 +43,8 @@
     <select bind:value={character}><option value="">(same hero)</option>{#each c.characters as ch (ch.id)}<option value={ch.id}>{ch.name}</option>{/each}</select>
     <select bind:value={difficulty}><option value="">(same difficulty)</option>{#each c.difficulties as d (d)}<option value={d}>{d}</option>{/each}</select>
     <button class="danger" onclick={newRun}>{confirmRun ? 'Sure? Start new run' : 'New run'}</button>
-    <a class="btn" href="/game.html" target="_blank" rel="noreferrer">Open game view</a>
+    <a class="btn" href="/game.html" target="tcg-game">Open game view</a>
+    <button onclick={toStudio} title="Stop the game and edit in the Studio">✎ Studio</button>
   </header>
   {#if c.status !== 'online'}<div class="offline">Not connected to the game runtime. Start it with run.bat (menu "Play in browser").</div>{/if}
   <main>
@@ -45,6 +52,7 @@
     <div class="col"><Rules /><Sim /><Boards /></div>
     <div class="col">
       <section class="card logc"><h2>Log</h2><div class="log" bind:this={box}>{#each lines as l (l.seq)}<div class="l {l.kind}">{l.text}</div>{/each}</div></section>
+      <Look />
       <Overlays />
     </div>
   </main>

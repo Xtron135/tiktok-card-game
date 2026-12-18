@@ -40,7 +40,7 @@
     <button onclick={dup}>Duplicate</button>
     <button class="danger" onclick={del}>{confirmDel ? 'Sure? Delete' : 'Delete'}</button>
   </div>
-  <p class="muted small">"Use for LIVE" picks which project <b>run.bat game</b> loads (its latest build). Export makes one file with content, gift rules and images (no viewer data, no builds) that you can import on another PC.</p>
+  <p class="muted small">"Use for LIVE" picks which project <b>run.bat game</b> loads. When you start the game it rebuilds this project by itself if you saved changes since the last build, so edits (gift rules, cards, art) are always in. A game that is already running needs a restart. Export makes one file with content, gift rules and images (no viewer data, no builds) that you can import on another PC.</p>
 </section>
 
 <style>

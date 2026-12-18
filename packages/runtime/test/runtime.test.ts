@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
@@ -7,7 +7,8 @@ import { FakeClock, SystemClock } from '@tcg/shared';
 import { loadContentFromDir } from '@tcg/mode-roguelike/node';
 import { botChoose, legalCommands, type Content } from '@tcg/mode-roguelike';
 import { parseRuleSet, type RuleSet } from '@tcg/gift-pipeline';
-import { LiveSession, buildGameView, intentSummary, isLocalOrigin, startServer, type GameView } from '../src/index.ts';
+import { LiveSession, buildGameView, intentSummary, isLocalOrigin, startServer, type GameView, type FxBatch, VisualFile, THEMES, type VisualView } from '../src/index.ts';
+import { buildIsStale } from '../src/live-project.ts';
 
 const project = join(import.meta.dirname, '../../../examples/starter-project');
 let cache: { content: Content; rules: RuleSet } | null = null;
@@ -47,6 +48,73 @@ describe('game view', () => {
     const g = buildGameView(s.content, s.bridge.state);
     expect(g.phase).toBe('combat');
     expect(g.player.block).toBeGreaterThanOrEqual(10);
+  });
+
+  it('FX feed: card play, hits, monster turn and gift actions with viewer names', async () => {
+    const s = await session('fx-test');
+    const v0 = toCombat(s);
+    const fxOf = () => (s.view('game.fx') as FxBatch[]);
+    expect(fxOf().some((b) => b.fx.some((f) => f.t === 'combat'))).toBe(true);
+    const atk = v0.combat!.hand.find((c) => c.playable && c.target === 'singleEnemy')!;
+    expect(s.hostCommand({ type: 'playCard', uid: atk.uid, target: atk.targets[0]! }).ok).toBe(true);
+    const last = fxOf().at(-1)!;
+    expect(last.source).toBe('host');
+    expect(last.fx[0]).toMatchObject({ t: 'card', name: atk.name, attack: true });
+    const hits = last.fx.filter((f) => f.t === 'hit' && f.target === atk.targets[0]);
+    expect(hits.length).toBeGreaterThan(0);
+    const mon = s.bridge.state.combat!.monsters.find((m) => m.uid === atk.targets[0])!;
+    expect((hits.at(-1) as { hpAfter?: number }).hpAfter).toBe(mon.hp);
+    expect(s.hostCommand({ type: 'endTurn' }).ok).toBe(true);
+    const turn = fxOf().at(-1)!.fx;
+    expect(turn.some((f) => f.t === 'act')).toBe(true);
+    expect(turn.some((f) => f.t === 'turn' && f.side === 'player')).toBe(true);
+    const ph = turn.filter((f) => f.t === 'hit' && f.target === 'player');
+    if (ph.length) expect((ph.at(-1) as { hpAfter?: number }).hpAfter).toBe(s.bridge.state.player.hp);
+    s.handle('sim.gift', { viewer: { id: '7001', nickname: 'Oreo' }, gift: { id: 'g-rose', name: 'Rose', coinValue: 1 }, qty: 3 });
+    for (let i = 0; i < 20; i++) { (s.clock as FakeClock).advance(700); s.step(); }
+    const gifts = fxOf().filter((b) => b.source === 'gift');
+    expect(gifts.length).toBeGreaterThan(0);
+    const g = gifts.at(-1)!.fx;
+    expect(g[0]).toMatchObject({ t: 'gift', who: ['Oreo'] });
+    expect(g.some((f) => f.t === 'hit' && f.gift)).toBe(true);
+  });
+
+  it('look & sound settings: patch, theme resolve, save + reload, bad values refused', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tcg-vis-'));
+    const file = new VisualFile(dir);
+    expect(file.load().quality).toBe('normal');
+    const { content, rules } = await load();
+    const s = new LiveSession({ content, rules, clock: new FakeClock(0), seed: 'v', stepMs: 0, visual: file });
+    expect(s.handle('visual.set', { patch: { quality: 'high', sfx: { volume: 30 }, theme: { preset: 'senja', colors: { accent: '#112233' } } } }).ok).toBe(true);
+    let v = s.view('settings.visual') as VisualView;
+    expect(v.settings.sfx).toMatchObject({ volume: 30, enabled: true });
+    expect(v.theme.colors.accent).toBe('#112233');
+    expect(v.theme.colors.bg).toBe(THEMES.find((t) => t.id === 'senja')!.colors.bg);
+    expect(s.handle('visual.set', { patch: { overlays: { 'gift-alert': { anchor: 'bottom', scale: 120 } } } }).ok).toBe(true);
+    expect(s.handle('visual.set', { patch: { overlays: { 'gift-alert': { scale: 999 } } } }).ok).toBe(false);
+    expect(s.handle('visual.set', { patch: { theme: { colors: { bg: 'red' } } } }).ok).toBe(false);
+    await new Promise((r) => setTimeout(r, 50));
+    const back = new VisualFile(dir).load();
+    expect(back.quality).toBe('high');
+    expect(back.overlays['gift-alert']).toMatchObject({ anchor: 'bottom', scale: 120, holdSec: 4 });
+    expect(s.handle('visual.reset', { part: 'overlays' }).ok).toBe(true);
+    v = s.view('settings.visual') as VisualView;
+    expect(v.settings.overlays).toEqual({});
+    expect(v.settings.quality).toBe('high');
+    writeFileSync(file.file, '{broken');
+    expect(new VisualFile(dir).load().quality).toBe('normal');
+  });
+
+  it('build is stale when project files are newer than the latest build', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tcg-stale-'));
+    expect(buildIsStale(dir)).toBe(true); // no build yet
+    mkdirSync(join(dir, '.build'), { recursive: true });
+    mkdirSync(join(dir, 'live'), { recursive: true });
+    writeFileSync(join(dir, 'live', 'gift_rules.json'), '{}');
+    writeFileSync(join(dir, '.build', 'latest.json'), JSON.stringify({ buildId: 'x', createdAt: new Date(Date.now() + 60_000).toISOString() }));
+    expect(buildIsStale(dir)).toBe(false);
+    writeFileSync(join(dir, '.build', 'latest.json'), JSON.stringify({ buildId: 'x', createdAt: new Date(Date.now() - 60_000).toISOString() }));
+    expect(buildIsStale(dir)).toBe(true);
   });
 
   it('map view marks available start nodes', async () => {

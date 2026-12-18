@@ -14,8 +14,8 @@ Platform: **Windows 10/11 only** (the stream runs through TikTok LIVE Studio on 
 | Play the engine in text mode | `run.bat play` (or menu 9) |
 | Balance simulation (bot, 200 runs) | `run.bat sim` (or menu 10) |
 | Gift Lab: play + simulated TikTok gifts | `run.bat giftlab` (or menu 11) |
-| **Play in the browser + Control Panel** | `run.bat game` (or menu 12), opens http://127.0.0.1:7420/control.html and /game.html. TikTok connect, Super Attack, gift simulator, overlays and leaderboard: see [LIVE.md](./LIVE.md) |
-| **Studio: projects, art, Build for Live** | `run.bat studio` (or menu 13), opens http://127.0.0.1:7430/studio.html. See [STUDIO.md](./STUDIO.md) |
+| **Play in the browser + Control Panel** | menu **P** or just Enter (or `run.bat game`; menu 12 asks the difficulty first), opens http://127.0.0.1:7420/control.html and /game.html. TikTok connect, Super Attack, gift simulator, overlays and leaderboard: see [LIVE.md](./LIVE.md) |
+| **Studio: projects, art, Build for Live** | menu **S** (or `run.bat studio`, menu 13), opens http://127.0.0.1:7430/studio.html. See [STUDIO.md](./STUDIO.md) |
 | Uninstall | double-click **`uninstall.bat`** |
 
 ## What the run script does
@@ -24,6 +24,16 @@ Platform: **Windows 10/11 only** (the stream runs through TikTok LIVE Studio on 
 2. **Node.js**: if `.runtime/node` does not have Node 24, it downloads the official build from nodejs.org, checks the SHA-256 against nodejs.org's checksum list, and unpacks it into `.runtime/node`. (Set `TCG_USE_SYSTEM_NODE=1` to use a Node you installed yourself instead.)
 3. **Packages**: runs `npm ci` (exact versions from `package-lock.json`) when packages are missing or out of date.
 4. Shows the menu, or runs the command you gave.
+
+### Switching between Play and Studio (one window)
+
+Play and Studio never run at the same time, but you never need to go back to the terminal to switch:
+- In the game view (top bar) or the control panel (header): **✎ Studio** stops the game (leaderboards are saved; the
+  current run and TikTok connection stop) and opens the Studio in the same tab.
+- In the Studio: **▶ Play** closes the Studio and starts the game with your latest saved changes (it builds them
+  first). If another project is selected, it asks to make that the LIVE project.
+- Keys in the run.bat window: **G** game, **S** Studio, **O** open the page again, **Q** or **Ctrl+C** stop and go
+  back to the menu (the window stays open).
 
 Requirements: internet for the first run. It uses the PowerShell 5.1 built into Windows, so there is nothing else to install.
 

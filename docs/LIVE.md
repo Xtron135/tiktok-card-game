@@ -1,5 +1,7 @@
 # Going LIVE: control panel, TikTok connection, overlays, leaderboard (Phase 5)
 
+> Animations, sound effects, quality, themes and the overlay designer: see [VISUALS.md](./VISUALS.md).
+
 Start everything with **`run.bat game`** (menu **12**). It builds the browser client, starts the Live Runtime on
 `http://127.0.0.1:7420` and opens two pages:
 
