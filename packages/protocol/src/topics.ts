@@ -3,7 +3,7 @@ export const TOPICS = [
   'game.state', 'game.log',
   'queues.gifts', 'queues.aggregation', 'queues.actions', 'queues.current', 'queues.completed', 'queues.superAttack',
   'leaderboard.session', 'leaderboard.daily', 'leaderboard.alltime',
-  'alerts.gift', 'connection.tiktok', 'runtime.health',
+  'alerts.gift', 'connection.tiktok', 'runtime.health', 'rules.gift',
 ] as const;
 
 export type Topic = (typeof TOPICS)[number];

@@ -126,13 +126,18 @@ describe('starter project gift rules', () => {
     const raw = JSON.parse(readFileSync(join(import.meta.dirname, '../../../examples/starter-project/live/gift_rules.json'), 'utf8'));
     const parsed = parseRuleSet(raw);
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
-    const { p, sim, clock } = setup(raw);
-    sim.gift(A, PERFUME);
-    for (let i = 0; i < 5; i++) sim.gift(B, ROSE);
-    sim.gift(A, { id: '999', name: 'Doughnut', coinValue: 30 });
-    clock.advance(2000);
-    const ids = p.actions.list().map((a) => a.ruleId).sort();
-    expect(ids).toEqual(['coins_to_damage', 'community_goal', 'five_roses_heal', 'perfume_power']);
+    const run = (rules: Record<string, unknown>) => {
+      const { p, sim, clock } = setup(rules);
+      sim.gift(A, PERFUME);
+      for (let i = 0; i < 5; i++) sim.gift(B, ROSE);
+      sim.gift(A, { id: '999', name: 'Doughnut', coinValue: 30 });
+      clock.advance(2000);
+      return p.actions.list().map((a) => a.ruleId).sort();
+    };
+    // community goal ships switched off (owner, 2026-12-18); the host can turn it on in the control panel
+    expect(run(raw)).toEqual(['coins_to_damage', 'five_roses_heal', 'perfume_power']);
+    const on = { ...raw, rules: raw.rules.map((r: { id: string }) => (r.id === 'community_goal' ? { ...r, enabled: true } : r)) };
+    expect(run(on)).toEqual(['coins_to_damage', 'community_goal', 'five_roses_heal', 'perfume_power']);
   });
 });
 

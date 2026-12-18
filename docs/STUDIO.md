@@ -57,7 +57,41 @@ the plain coloured look.
   files without art and says so in the window.
 - **Rollback**: the builds list has **Use this build** on older builds.
 
-## 5. Typical flow
+## 5. Content editors (Phase 7)
+
+Tabs **Cards**, **Monsters**, **Events & shops**, **Dungeon** and **Gift rules** edit the project's JSON for you.
+Each tab shows a dot when it has unsaved changes; press **Save** at the top of the tab. A save is checked like a
+build (same loader and cross-checks the game uses), so if anything would break the game (a card type that does not
+exist, a deck card you deleted, a fight with a missing monster, a gift rule using a missing buff) **nothing is
+written** and the problems are listed. **Undo changes** reloads the file from disk.
+
+- **Effect builder** (cards, monster moves, events, gift rules): pick an effect (deal damage, block, heal, buff,
+  draw, energy, gold, add card, change next attack, spawn, execute, ...), fill its fields; the italic line shows the
+  text the game will write. Amounts take a number or a formula (`coins`, `qty`, `coins * 2`, with optional min/max).
+  "If/repeat/random" effects use a small JSON box. Every item also has **Edit as JSON** for anything not on the form.
+- **Cards**: name, type, rarity, energy cost (0-10, X, unplayable), target, card pools (where it can drop), effects,
+  custom text, keywords, extra attribute cost (e.g. Ammo), end-of-turn-in-hand effects (curses) and the upgraded (+)
+  version. Live card preview (normal and +). Ids are fixed after creation because decks and rules point to them.
+- **Monsters**: HP (fixed or range), kind (normal/elite/boss), starting block and buffs, gold drop, moves (intents)
+  with effects and icon, phases (fixed order with loop point, random by weight, or JSON conditions) incl. boss
+  phases that start under an HP %, gift protection (resistance %, max gift damage per turn, immune to execute).
+  **Fights** sub-tab: which monsters appear together and their tier.
+- **Events & shops**: event pages, choices (button text, effects, next page, optional requirement), weight, first
+  act, once per run. Shops: rows of cards/relics/potions with pool, count, price range, sale chance; remove-card price.
+- **Dungeon**: acts (map size, paths, room-type chances per floor band, fixed floors, min floors for elite/shop/rest,
+  never-twice-in-a-row), which fights/events/shop each act uses, difficulties (monster HP/damage %, gold, heal after
+  boss) and rewards. A **map preview** draws a random map from the current settings (🎲 for another).
+- **Gift rules**: which gifts (names, coin range), how they are counted (each gift, add up coins with a time window,
+  every N coins/gifts goal, combos in any order or in sequence), what happens (effects with `coins`/`qty`), when
+  (right away, next attack, before monsters act, ...), queue text, priority, merge, cooldown, plus Super Attack
+  defaults and safety limits. Order and tier decide which rule gets a gift first.
+- **Test bench** (Gift rules tab): list gifts (time, viewer, gift, coins, qty, streak), press **Run test**: the
+  rules on screen (even unsaved) run through the real gift pipeline with virtual time and you see every action that
+  would be queued, what is still collecting, and gifts that match no rule. No game or LIVE needed.
+
+After saving, use **Validate & Build** → **Build for Live** so the game picks up the changes.
+
+## 6. Typical flow
 
 1. `run.bat studio` → **New project**.
 2. Assets tab: drag your images in.
@@ -83,8 +117,9 @@ the plain coloured look.
 | `packages/studio/src/validate.ts` | Validator report |
 | `packages/studio/src/build.ts` | Build for Live (WebP, cache, atomic build folder, keep 5) |
 | `packages/studio/src/pack.ts` | `.tcgpack` export/import |
+| `packages/studio/src/content.ts` | Content editors API: read, validated save, gift rule test bench |
 | `packages/studio/src/server.ts` | REST API on port 7430 |
 | `packages/studio/cli/studio.ts` | `run.bat studio` entry |
 | `packages/runtime/src/live-project.ts` | Which project/build the game loads |
-| `packages/game-client/web/studio/` | Studio UI (Svelte) |
+| `packages/game-client/web/studio/` | Studio UI (Svelte); editors in `studio/edit/` |
 | `packages/studio/test/studio.test.ts` | Tests |

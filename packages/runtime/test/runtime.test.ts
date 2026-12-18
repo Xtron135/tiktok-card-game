@@ -37,6 +37,18 @@ function toCombat(s: LiveSession): GameView {
 }
 
 describe('game view', () => {
+  it('Rose + Finger Heart gives +10 block right away, visible during your turn', async () => {
+    const s = await session('block-now');
+    toCombat(s);
+    const v = { id: '7001', nickname: 'Oreo' };
+    s.handle('sim.gift', { viewer: v, gift: { id: 'g-rose', name: 'Rose', coinValue: 1 }, qty: 1 });
+    s.handle('sim.gift', { viewer: v, gift: { id: 'g-heart', name: 'Finger Heart', coinValue: 5 }, qty: 1 });
+    for (let i = 0; i < 20; i++) { (s.clock as FakeClock).advance(700); s.step(); }
+    const g = buildGameView(s.content, s.bridge.state);
+    expect(g.phase).toBe('combat');
+    expect(g.player.block).toBeGreaterThanOrEqual(10);
+  });
+
   it('map view marks available start nodes', async () => {
     const s = await session();
     const v = buildGameView(s.content, s.bridge.state);

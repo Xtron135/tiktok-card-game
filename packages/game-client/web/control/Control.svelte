@@ -7,6 +7,7 @@
   import Sim from './Sim.svelte';
   import Boards from './Boards.svelte';
   import Overlays from './Overlays.svelte';
+  import Rules from './Rules.svelte';
   onMount(() => c.connect());
   const g = $derived(c.game);
   let box: HTMLDivElement | undefined = $state();
@@ -41,7 +42,7 @@
   {#if c.status !== 'online'}<div class="offline">Not connected to the game runtime. Start it with run.bat (menu "Play in browser").</div>{/if}
   <main>
     <div class="col"><TikTok /><Super /><Queue /></div>
-    <div class="col"><Sim /><Boards /></div>
+    <div class="col"><Rules /><Sim /><Boards /></div>
     <div class="col">
       <section class="card logc"><h2>Log</h2><div class="log" bind:this={box}>{#each lines as l (l.seq)}<div class="l {l.kind}">{l.text}</div>{/each}</div></section>
       <Overlays />

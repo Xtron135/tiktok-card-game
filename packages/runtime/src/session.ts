@@ -14,8 +14,15 @@ import { viewerDisplayName } from '@tcg/schema';
 import { buildGameView, buildQueueView, describeEvent, type LogEntry, type LogKind } from './view.ts';
 import { Leaderboards, isSimulatedGift, type BoardScope, type LedgerRow } from './leaderboard.ts';
 import { TikTokSource, type DriverFactory } from './tiktok.ts';
+import { applyRuleSwitches, buildRulesView } from './rules-view.ts';
 
 export type GiftAlert = { seq: number; at: string; name: string; gift: string; qty: number; coins: number; iconUrl: string | null; simulated: boolean };
+
+/** Saved per-rule ON/OFF switches (rules-view.ts RuleSwitchFile in the real app). */
+export interface RuleSwitchPort {
+  load(): Record<string, boolean>;
+  save(sw: Record<string, boolean>): Promise<void>;
+}
 
 /** Saved TikTok connection settings (settings.ts in the real app, a stub in tests). */
 export interface TikTokSettingsPort {
@@ -74,6 +81,7 @@ export const SessionCommands = {
   'tiktok.disconnect': z.object({}),
   'leaderboard.resetSession': z.object({}),
   'leaderboard.rebuild': z.object({}),
+  'rules.setEnabled': z.object({ id: z.string().max(64), value: z.boolean() }),
 } as const;
 export type SessionCommandName = keyof typeof SessionCommands;
 
@@ -94,6 +102,7 @@ export type SessionOptions = {
   flushMs?: number | undefined;
   tiktokDriver?: DriverFactory | undefined;
   tiktokSettings?: TikTokSettingsPort | undefined;
+  ruleSwitches?: RuleSwitchPort | undefined;
 };
 
 export class LiveSession {
@@ -120,6 +129,9 @@ export class LiveSession {
   #lbTimer: TimerHandle | null = null;
   readonly #alerts: GiftAlert[] = [];
   #alertSeq = 0;
+  readonly #baseRules: RuleSet;
+  #switches: Record<string, boolean>;
+  readonly #switchPort: RuleSwitchPort | undefined;
 
   constructor(o: SessionOptions) {
     this.content = o.content;
@@ -127,7 +139,10 @@ export class LiveSession {
     this.difficulty = o.difficulty ?? 'normal';
     this.character = o.character;
     this.#stepMs = o.stepMs ?? 100;
-    this.pipeline = new GiftPipeline({ clock: o.clock, rules: o.rules, journal: o.journal, source: 'tiktok-live-connector' });
+    this.#baseRules = o.rules;
+    this.#switchPort = o.ruleSwitches;
+    this.#switches = o.ruleSwitches?.load() ?? {};
+    this.pipeline = new GiftPipeline({ clock: o.clock, rules: applyRuleSwitches(o.rules, this.#switches), journal: o.journal, source: 'tiktok-live-connector' });
     this.sim = new GiftSimulator((raw) => this.pipeline.pushRaw(raw), o.clock);
     this.leaderboards = o.leaderboards ?? new Leaderboards({ sessionId: 'session', now: () => o.clock.wallClock() });
     this.#readLedgers = o.readLedgers;
@@ -189,6 +204,7 @@ export class LiveSession {
       case 'leaderboard.daily': return this.leaderboards.view('daily');
       case 'leaderboard.alltime': return this.leaderboards.view('alltime');
       case 'alerts.gift': return this.#alerts.slice(-20);
+      case 'rules.gift': return buildRulesView(this.content, this.pipeline.rules, SIM_GIFTS);
       case 'connection.tiktok': {
         const saved = this.#settings?.peek() ?? { username: '', keySet: false };
         const v = this.tiktok?.view();
@@ -241,6 +257,18 @@ export class LiveSession {
       case 'queue.skipNext': { const s = p.actions.skipNext(); if (s) this.log('system', `Skipped: ${s.label}`); break; }
       case 'tiktok.connect': { void this.#connectTikTok(a.username as string | undefined, a.eulerKey as string | undefined, a.remember as boolean); return { ok: true }; }
       case 'tiktok.disconnect': { if (this.tiktok) void this.tiktok.stop(); return { ok: true }; }
+      case 'rules.setEnabled': {
+        const id = a.id as string;
+        const rule = this.#baseRules.rules.find((x) => x.id === id);
+        if (!rule) return { ok: false, error: `No gift rule ${id}` };
+        const on = a.value as boolean;
+        if (on === rule.enabled) delete this.#switches[id]; else this.#switches[id] = on;
+        p.setRuleSet({ ...applyRuleSwitches(this.#baseRules, this.#switches), superAttack: p.superAttack.settings }); // keep the live Super Attack threshold
+        void this.#switchPort?.save({ ...this.#switches }).catch((e: unknown) => this.log('warning', `Could not save rule switch: ${String(e)}`));
+        this.log('system', `Gift rule ${on ? 'ON' : 'OFF'}: ${rule.name}`);
+        this.#touch('rules.gift', 'queues.actions');
+        return { ok: true };
+      }
       case 'leaderboard.resetSession': this.leaderboards.resetSession(); this.log('system', 'Session leaderboard reset'); this.#touchBoards(['session']); return { ok: true };
       case 'leaderboard.rebuild': {
         if (!this.#readLedgers) return { ok: false, error: 'Rebuild needs the gift ledger files (not available in this mode)' };

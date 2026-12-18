@@ -9,7 +9,7 @@ import { buildGameView } from '../../runtime/src/view.ts';
 import { resolveLiveProject } from '../../runtime/src/live-project.ts';
 import { newRun } from '@tcg/mode-roguelike';
 import {
-  AssetLibrary, ProjectStore, artItems, buildProject, exportPack, importPack, isAllowedPackPath, listBuilds, setArt, slugify, startStudio, useBuild, validateProject,
+  AssetLibrary, ProjectStore, artItems, buildProject, exportPack, importPack, isAllowedPackPath, listBuilds, readAllContent, saveContent, setArt, slugify, startStudio, testRules, useBuild, validateProject,
 } from '../src/index.ts';
 
 const template = join(import.meta.dirname, '../../../examples/starter-project');
@@ -155,6 +155,77 @@ describe('studio server', () => {
       expect(exp.headers.get('content-type')).toBe('application/zip');
       expect((await fetch(`${s.url}/studio.html`)).status).toBe(200);
       expect((await fetch(`${s.url}/api/projects/..%2F..%2Fetc`)).status).toBe(400);
+    } finally { await s.close(); }
+  });
+});
+
+describe('content editors (Phase 7)', () => {
+  it('reads all files, saves a valid change (keeps the items wrapper), refuses a broken one and writes nothing', async () => {
+    const { store } = env();
+    const p = await store.create('Editor Game');
+    const dir = store.dir(p.id);
+    const { files, wrapped } = await readAllContent(dir);
+    expect(Array.isArray(files.cards)).toBe(true);
+    expect(files.gift_rules).toBeTruthy();
+    const cards = structuredClone(files.cards) as { id: string; name: string; type: string }[];
+    cards[0]!.name = 'Renamed Slash';
+    expect(await saveContent(dir, 'cards', cards)).toEqual({ ok: true });
+    const onDisk = JSON.parse(readFileSync(join(dir, 'content', 'cards.json'), 'utf8'));
+    if (wrapped.includes('cards')) expect(onDisk.items[0].name).toBe('Renamed Slash');
+    else expect(onDisk[0].name).toBe('Renamed Slash');
+    const before = readFileSync(join(dir, 'content', 'cards.json'), 'utf8');
+    const bad = structuredClone(cards); bad[0]!.type = 'no_such_type';
+    const r = await saveContent(dir, 'cards', bad);
+    expect(r.ok).toBe(false);
+    expect(readFileSync(join(dir, 'content', 'cards.json'), 'utf8')).toBe(before);
+    // deleting a card that a hero's starting deck uses is refused
+    const r2 = await saveContent(dir, 'cards', cards.slice(1));
+    expect(r2.ok).toBe(false);
+    // gift rule using a missing status is refused
+    const rules = structuredClone(files.gift_rules) as { rules: { action: { effects: unknown[] } }[] };
+    rules.rules[0]!.action.effects = [{ op: 'applyStatus', status: 'nope', stacks: 1, target: 'player' }];
+    const r3 = await saveContent(dir, 'gift_rules', rules);
+    expect(r3.ok).toBe(false);
+    if (!r3.ok) expect(r3.issues.some((i) => i.message.includes('"nope"'))).toBe(true);
+    await expect(saveContent(dir, '../project', {})).rejects.toThrow();
+  });
+
+  it('test bench runs a gift script through the pipeline with virtual time', async () => {
+    const { store } = env();
+    const p = await store.create('Bench');
+    const dir = store.dir(p.id);
+    const { files } = await readAllContent(dir);
+    const r = await testRules(dir, files.gift_rules, [
+      { atMs: 0, viewer: 'Oreo', gift: 'Rose', coins: 1, qty: 5, streak: true },
+      { atMs: 500, viewer: 'Bob', gift: 'Doughnut', coins: 30, qty: 1 },
+      { atMs: 900, viewer: 'Bob', gift: 'Doughnut', coins: 30, qty: 1 },
+    ]);
+    expect(r.issues).toEqual([]);
+    const ids = r.actions.map((a) => a.ruleId);
+    expect(ids).toContain('five_roses_heal');
+    const dmg = r.actions.find((a) => a.ruleId === 'coins_to_damage')!;
+    expect(dmg).toMatchObject({ coins: 60, viewers: ['Bob'] });
+    expect(dmg.does).toMatch(/40 damage/); // capped at 40
+    expect((await testRules(dir, { rules: 'broken' }, [])).issues.length).toBeGreaterThan(0);
+  });
+
+  it('server: GET content, PUT with 422 issues, rules-test', async () => {
+    const { store, base } = env();
+    const dist = join(base, 'dist'); mkdirSync(dist); writeFileSync(join(dist, 'studio.html'), '<html></html>');
+    const s = await startStudio({ store, staticDir: dist, userdata: join(base, 'userdata'), port: 0 });
+    try {
+      await store.create('Api');
+      const h = { 'x-tcg-studio': '1', 'content-type': 'application/json' };
+      const c = await (await fetch(`${s.url}/api/projects/api/content`)).json() as { files: Record<string, unknown[]> };
+      const ev = structuredClone(c.files.events!) as { title: string }[];
+      ev[0]!.title = 'Changed';
+      expect((await fetch(`${s.url}/api/projects/api/content/events`, { method: 'PUT', body: JSON.stringify({ data: ev }) })).status).toBe(403);
+      expect((await fetch(`${s.url}/api/projects/api/content/events`, { method: 'PUT', headers: h, body: JSON.stringify({ data: ev }) })).status).toBe(200);
+      const bad = await fetch(`${s.url}/api/projects/api/content/events`, { method: 'PUT', headers: h, body: JSON.stringify({ data: [{ id: 'x' }] }) });
+      expect(bad.status).toBe(422);
+      expect(((await bad.json()) as { issues: unknown[] }).issues.length).toBeGreaterThan(0);
+      const t = await (await fetch(`${s.url}/api/projects/api/rules-test`, { method: 'POST', headers: h, body: JSON.stringify({ rules: c.files.gift_rules, script: [{ atMs: 0, viewer: 'A', gift: 'Lion', coins: 29999, qty: 1 }] }) })).json() as { actions: { ruleId: string }[] };
+      expect(t.actions.map((a) => a.ruleId)).toContain('lion_execute');
     } finally { await s.close(); }
   });
 });

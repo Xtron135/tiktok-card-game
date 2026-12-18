@@ -3,7 +3,7 @@ import { Connection } from '../lib/conn.svelte.ts';
 
 export const c = new Connection([
   'game.state', 'game.log', 'runtime.health', 'queues.actions', 'queues.superAttack', 'connection.tiktok',
-  'leaderboard.session', 'leaderboard.daily', 'leaderboard.alltime', 'alerts.gift',
+  'leaderboard.session', 'leaderboard.daily', 'leaderboard.alltime', 'alerts.gift', 'rules.gift',
 ]);
 
 class Toast {

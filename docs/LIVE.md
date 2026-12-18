@@ -58,6 +58,31 @@ Pick a viewer (or type a custom name), a quantity, then click a gift. *×10* sen
 custom gift with any coin value. Simulated gifts use exactly the same pipeline as real gifts. They appear on the
 **This LIVE** leaderboard only and are **never** written to the saved daily / all-time CSV files.
 
+Under each gift button you see which gift rules it feeds (→ lines), and the line under the custom gift says what any
+other gift does.
+
+### Gift rules panel
+
+The **Gift rules** card lists every rule of the project in plain words (When / Does / timing) with an ON/OFF switch.
+Switches work during a LIVE (open combos of that rule are closed first) and are saved per project in
+`userdata\settings\gift-rules.json`, so they survive a restart; the project files are not changed. The live Super
+Attack threshold is kept when you flip a switch.
+
+Starter project rules (testing set):
+
+| Gift | Does | When |
+|---|---|---|
+| 5× Rose, same viewer, within 10 s | Heal 10 | right away |
+| Rose + Finger Heart, same viewer, within 8 s | +10 Block (stays until your next turn, so you see it before the monsters hit) | right away |
+| Perfume | +[coins] (20) damage | your next attack card |
+| Lion | Execute (not bosses) | your next attack card |
+| Any other gift | Damage = coins, 1 to 40, to the front enemy; same viewer's gifts within 1.5 s are added up | right away |
+| Every 30 coins from everyone | 8 damage to ALL monsters (**OFF** by default since 2026-12-18) | right away |
+| TikTok gift | Monsters +3 damage (example, OFF) | next monster attack |
+
+Roses that do not finish the 5-Rose combo, and a Finger Heart alone, fall through to "any other gift".
+Editing what a rule does comes with the rule editor (Phase 7).
+
 ## 5. Overlays (TikTok LIVE Studio Link sources)
 
 Each overlay is its own page, so you can place and size each one separately. All URLs end in `.html` (LIVE Studio

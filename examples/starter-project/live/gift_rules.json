@@ -12,11 +12,11 @@
     },
     {
       "id": "rose_heart_block",
-      "name": "Rose + Finger Heart = 10 Block before the monsters attack",
+      "name": "Rose + Finger Heart = +10 Block right away",
       "tier": "combo",
       "filter": { "gifts": ["Rose", "Finger Heart"] },
       "aggregation": { "mode": "combo", "scope": "viewer", "combo": { "kind": "multiset", "requires": [{ "gift": "Rose", "qty": 1 }, { "gift": "Finger Heart", "qty": 1 }], "withinMs": 8000, "repeatable": true, "strategy": "parallel" } },
-      "action": { "effects": [{ "op": "gainBlock", "amount": 10, "target": "player" }], "label": "{user}: +10 Block", "timing": "nextMonsterTurn" }
+      "action": { "effects": [{ "op": "gainBlock", "amount": 10, "target": "player" }], "label": "{user}: +10 Block", "timing": "immediate" }
     },
     {
       "id": "perfume_power",
@@ -37,6 +37,7 @@
     {
       "id": "community_goal",
       "name": "Every 30 coins from everyone = 8 damage to ALL monsters",
+      "enabled": false,
       "tier": "valueThreshold",
       "claim": "shared",
       "aggregation": { "mode": "threshold", "scope": "community", "window": { "type": "session" }, "threshold": { "every": 30, "basis": "coins", "remainder": "carryOver" } },

@@ -5,11 +5,35 @@
   import Assets from './Assets.svelte';
   import Art from './Art.svelte';
   import Build from './Build.svelte';
+  import Cards from './edit/Cards.svelte';
+  import Monsters from './edit/Monsters.svelte';
+  import Events from './edit/Events.svelte';
+  import Dungeon from './edit/Dungeon.svelte';
+  import GiftRules from './edit/GiftRules.svelte';
+  import { ProjectContent } from './edit/content.svelte.ts';
 
   let projects = $state<ProjectSummary[]>([]);
   let liveProject = $state<string | null>(null);
   let selected = $state<string | null>(null);
-  let tab = $state<'overview' | 'assets' | 'art' | 'build'>('overview');
+  type Tab = 'overview' | 'cards' | 'monsters' | 'events' | 'dungeon' | 'rules' | 'assets' | 'art' | 'build';
+  let tab = $state<Tab>('overview');
+  const EDIT_TABS: Tab[] = ['cards', 'monsters', 'events', 'dungeon', 'rules'];
+  let pc = $state<ProjectContent | null>(null);
+  $effect(() => {
+    const id = selected;
+    if (!id || !EDIT_TABS.includes(tab)) return;
+    if (!pc || pc.project !== id) { const n = new ProjectContent(id); pc = n; void n.load(); }
+  });
+  function go(t: Tab) {
+    if (pc?.anyDirty && !EDIT_TABS.includes(t) && !confirm('You have unsaved changes in the editors. Leave them unsaved?')) return;
+    if (!EDIT_TABS.includes(t)) pc = null;
+    tab = t;
+  }
+  function pick(id: string) {
+    if (pc?.anyDirty && !confirm('You have unsaved changes in the editors. Switch project and lose them?')) return;
+    pc = null; selected = id;
+  }
+  onMount(() => { const h = (e: BeforeUnloadEvent) => { if (pc?.anyDirty) e.preventDefault(); }; window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h); });
   let slots = $state<ArtSlot[]>([]);
   let categories = $state<string[]>([]);
   let newName = $state('');
@@ -51,7 +75,7 @@
     <label class="imp">⬆ Import .tcgpack<input type="file" accept=".tcgpack,.zip" bind:this={fileInput} onchange={importPack} hidden /></label>
     <div class="list">
       {#each projects as p (p.id)}
-        <button class="proj" class:on={p.id === selected} onclick={() => (selected = p.id)}>
+        <button class="proj" class:on={p.id === selected} onclick={() => pick(p.id)}>
           <b>{p.name}</b>{#if p.id === liveProject}<span class="live">LIVE</span>{/if}
           <small>{p.id} · {p.latestBuild ? `built ${p.latestBuild.slice(0, 8)}` : 'not built'}</small>
           {#if p.error}<small class="err">⚠ {p.error}</small>{/if}
@@ -65,13 +89,21 @@
     {#if !online}<div class="offline">Studio server not running. Start it with run.bat (menu "Studio").</div>{/if}
     {#if cur}
       <nav>
-        {#each [['overview', 'Overview'], ['assets', 'Assets'], ['art', 'Art'], ['build', 'Validate & Build']] as [id, label]}
-          <button class:on={tab === id} onclick={() => (tab = id as typeof tab)}>{label}</button>
+        {#each [['overview', 'Overview'], ['cards', 'Cards'], ['monsters', 'Monsters'], ['events', 'Events & shops'], ['dungeon', 'Dungeon'], ['rules', 'Gift rules'], ['assets', 'Assets'], ['art', 'Art'], ['build', 'Validate & Build']] as [id, label]}
+          <button class:on={tab === id} class:dirty={id === 'cards' ? pc?.dirty.cards : id === 'monsters' ? (pc?.dirty.monsters || pc?.dirty.encounters) : id === 'events' ? (pc?.dirty.events || pc?.dirty.shops) : id === 'dungeon' ? pc?.dirty.dungeon : id === 'rules' ? pc?.dirty.gift_rules : false} onclick={() => go(id as Tab)}>{label}</button>
         {/each}
         <span class="title">{cur.name}</span>
       </nav>
       {#key cur.id}
         {#if tab === 'overview'}<Overview project={cur} live={liveProject === cur.id} onchange={(id?: string) => refresh(id)} />
+        {:else if EDIT_TABS.includes(tab)}
+          {#if !pc || (!pc.loaded && !pc.error)}<p class="muted">Loading…</p>
+          {:else if pc.error}<div class="offline">Could not load the content: {pc.error}</div>
+          {:else if tab === 'cards'}<Cards {pc} />
+          {:else if tab === 'monsters'}<Monsters {pc} />
+          {:else if tab === 'events'}<Events {pc} />
+          {:else if tab === 'dungeon'}<Dungeon {pc} />
+          {:else}<GiftRules {pc} />{/if}
         {:else if tab === 'assets'}<Assets project={cur} {categories} />
         {:else if tab === 'art'}<Art project={cur} {slots} {categories} />
         {:else}<Build project={cur} live={liveProject === cur.id} onchange={() => refresh()} />{/if}
@@ -92,7 +124,7 @@
   .proj small { color: #8b93a7; font-size: 12px; } .proj .err { color: #f0c060; }
   .live { display: inline-block; margin-left: 6px; font-size: 11px; background: #8a2a2a; padding: 1px 6px; border-radius: 5px; vertical-align: middle; }
   main { padding: 16px 22px 60px; min-width: 0; }
-  nav { display: flex; gap: 6px; align-items: center; margin-bottom: 14px; } nav .on { background: #3a4a7a; border-color: #7c8bd0; }
+  nav { display: flex; gap: 6px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; } nav .on { background: #3a4a7a; border-color: #7c8bd0; } nav .dirty::after { content: ' ●'; color: #f0c060; }
   .title { margin-left: auto; font-weight: 700; font-size: 18px; }
   .offline { background: #6f2f2f; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #24402c; border: 1px solid #4fae66; padding: 10px 18px; border-radius: 10px; max-width: 80vw; z-index: 50; }

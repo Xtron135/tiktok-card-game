@@ -4,7 +4,7 @@
  * Open http://127.0.0.1:7420/game.html (play) and /control.html (control panel) in a browser.
  */
 import { readFileSync, existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { loadContentFromDir } from '@tcg/mode-roguelike/node';
 import { parseRuleSet } from '@tcg/gift-pipeline';
 import { JsonlJournal } from '@tcg/gift-pipeline/node';
@@ -16,6 +16,7 @@ import { LeaderboardFiles } from '../src/leaderboard-fs.ts';
 import { SettingsStore } from '../src/settings.ts';
 import { tiktokDriverFactory } from '../src/tiktok-connector.ts';
 import { resolveLiveProject } from '../src/live-project.ts';
+import { RuleSwitchFile } from '../src/rules-view.ts';
 
 const arg = (n: string, fb: string) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] ? (process.argv[i + 1] as string) : fb; };
 
@@ -38,7 +39,7 @@ async function main(): Promise<void> {
   const leaderboards = new Leaderboards({ sessionId: stamp, now: () => clock.wallClock(), persistence: files, alltime: start.alltime, daily: start.daily });
   const session = new LiveSession({
     content: loaded.value, rules: rs.value, clock, journal, leaderboards, readLedgers: () => files.readAllLedgers(),
-    tiktokDriver: tiktokDriverFactory, tiktokSettings: new SettingsStore(userdata),
+    tiktokDriver: tiktokDriverFactory, tiktokSettings: new SettingsStore(userdata), ruleSwitches: new RuleSwitchFile(userdata, basename(live.sourceDir)),
     difficulty: arg('difficulty', 'normal'), character: process.argv.includes('--character') ? arg('character', '') : undefined, seed: process.argv.includes('--seed') ? arg('seed', '') : undefined });
   session.start();
   const srv = await startServer({ session, staticDir, port: Number(arg('port', '7420')), mediaDir: live.mediaDir });

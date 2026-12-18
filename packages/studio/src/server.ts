@@ -15,6 +15,7 @@ import { buildProject, listBuilds, useBuild } from './build.ts';
 import { exportPack, importPack } from './pack.ts';
 import { ProjectStore, StudioError, readJson } from './projects.ts';
 import { report, validateProject } from './validate.ts';
+import { readAllContent, saveContent, testRules } from './content.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -39,9 +40,9 @@ async function body(req: IncomingMessage, max: number): Promise<Buffer> {
   }
   return Buffer.concat(chunks);
 }
-async function json<T>(req: IncomingMessage, schema: z.ZodType<T>): Promise<T> {
+async function json<T>(req: IncomingMessage, schema: z.ZodType<T>, max = 1024 * 1024): Promise<T> {
   let raw: unknown;
-  try { raw = JSON.parse((await body(req, 1024 * 1024)).toString('utf8') || '{}'); } catch { throw new StudioError('Invalid JSON body'); }
+  try { raw = JSON.parse((await body(req, max)).toString('utf8') || '{}'); } catch { throw new StudioError('Invalid JSON body'); }
   const r = schema.safeParse(raw);
   if (!r.success) throw new StudioError(r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
   return r.data;
@@ -97,6 +98,19 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
       if (c && parts[4] === 'replace' && m === 'POST') return send(res, 200, await lib.replace(c, new Uint8Array(await body(req, 25 * 1024 * 1024))));
       if (c && !parts[4] && m === 'PATCH') { const q = await json(req, z.object({ name: z.string().max(100).optional(), note: z.string().max(1000).optional(), tags: z.array(z.string()).max(20).optional(), category: z.string().max(20).optional() })); return send(res, 200, await lib.update(c, q)); }
       if (c && !parts[4] && m === 'DELETE') { await lib.remove(c); return send(res, 200, { ok: true }); }
+    }
+    if (b === 'content') {
+      if (!c && m === 'GET') return send(res, 200, await readAllContent(dir));
+      if (c && m === 'PUT') {
+        const q = await json(req, z.object({ data: z.unknown() }), 16 * 1024 * 1024);
+        const r = await saveContent(dir, c, q.data);
+        return send(res, r.ok ? 200 : 422, r.ok ? r : { error: `Not saved: ${r.issues.length} problem(s)`, issues: r.issues });
+      }
+    }
+    if (b === 'rules-test' && m === 'POST') {
+      const Gift = z.object({ atMs: z.number().min(0).max(3_600_000), viewer: z.string().max(60), gift: z.string().min(1).max(80), coins: z.number().min(1).max(1_000_000), qty: z.number().int().min(1).max(1000), streak: z.boolean().optional() });
+      const q = await json(req, z.object({ rules: z.unknown(), script: z.array(Gift).max(500), settleMs: z.number().int().min(0).max(600_000).optional() }), 4 * 1024 * 1024);
+      return send(res, 200, await testRules(dir, q.rules, q.script, q.settleMs));
     }
     if (b === 'art') {
       if (c && m === 'GET') return send(res, 200, { items: await artItems(dir, c) });

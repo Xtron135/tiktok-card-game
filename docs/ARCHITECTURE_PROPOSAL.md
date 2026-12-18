@@ -791,7 +791,7 @@ Reordering rationale: the gift pipeline is priority #2-#4 and can be built and f
 | **5. Leaderboard + overlays** ✅ code done 2026-12-18, see [LIVE.md](./LIVE.md): control panel, Super Attack UI, real TikTok connect, leaderboard CSV, 8 overlay pages | ledger/CSV/atomic writes/rebuild, 5 MVP overlays + all-queues, in-game overlay layout | Overlays working in **TikTok LIVE Studio** (Link source or in-game fallback), CSV survives kill -9 |
 | **— MVP release (internal) —** | | |
 | **6. Studio core** ✅ code done 2026-12-18, see [STUDIO.md](./STUDIO.md) | project manager, asset library + optimization pipeline, validator, Build for Live, import/export `.tcgpack` | Non-programmer can swap all art and rebuild |
-| **7. Content editors** | card editor + card designer templates, monster/boss editor, dungeon builder, event/shop builder, gift rule editor + mapping preview/test bench | Create a new game without touching JSON |
+| **7. Content editors** ✅ code done 2026-12-18, see [STUDIO.md](./STUDIO.md) §5 | card editor + card designer templates, monster/boss editor, dungeon builder, event/shop builder, gift rule editor + mapping preview/test bench | Create a new game without touching JSON |
 | **8. Visual polish** | animations, sfx/music, quality tiers, overlay designer, themes | Perf budgets still met on "normal" |
 | **9. AI image plugin** | provider interface, 1 cloud + 1 local provider, history, live guard | Optional, off by default |
 | **10. Hardening + release** | long-duration (6-8 h) soak tests, reconnection chaos tests, memory leak checks, Tauri launcher, Windows installer, user manual | Release candidate |

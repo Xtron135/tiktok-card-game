@@ -263,6 +263,33 @@ describe('live session (Phase 5)', () => {
     expect(h.overlays.length).toBeGreaterThanOrEqual(6);
     expect(h.overlays.every((o) => /^\/overlay\/[a-z-]+\.html$/.test(o.path))).toBe(true);
   });
+
+  it('gift rules view: plain text, gift routes, community goal off by default, switches saved + kept', async () => {
+    const saves: Record<string, boolean>[] = [];
+    const port = { load: () => ({}), save: async (sw: Record<string, boolean>) => { saves.push(sw); } };
+    const { s, clock } = await make({ ruleSwitches: port });
+    type RV = { rules: { id: string; enabled: boolean; when: string; does: string }[]; routes: { gift: string; rules: string[] }[]; otherGifts: string };
+    let v = s.view('rules.gift') as RV;
+    expect(v.rules.find((r) => r.id === 'community_goal')!.enabled).toBe(false);
+    expect(v.rules.find((r) => r.id === 'five_roses_heal')!.when).toMatch(/5× Rose within 10 s/);
+    expect(v.rules.find((r) => r.id === 'coins_to_damage')!.does).toMatch(/limit 1 to 40/);
+    expect(v.routes.find((r) => r.gift === 'Doughnut')!.rules).toEqual([v.otherGifts]);
+    expect(v.routes.find((r) => r.gift === 'Rose')!.rules.length).toBeGreaterThanOrEqual(2);
+    // a community goal gift no longer fires; turning it on makes 30 coins = 8 damage to all
+    s.handle('superAttack.threshold', { value: 3 });
+    expect(s.handle('rules.setEnabled', { id: 'community_goal', value: true }).ok).toBe(true);
+    expect(saves.at(-1)).toEqual({ community_goal: true });
+    expect((s.view('queues.superAttack') as { threshold: number }).threshold).toBe(3);
+    v = s.view('rules.gift') as RV;
+    expect(v.routes.find((r) => r.gift === 'Doughnut')!.rules).toContain('Every 30 coins from everyone = 8 damage to ALL monsters');
+    expect(s.handle('rules.setEnabled', { id: 'community_goal', value: false }).ok).toBe(true);
+    expect(saves.at(-1)).toEqual({});
+    expect(s.handle('rules.setEnabled', { id: 'nope', value: false }).ok).toBe(false);
+    clock.advance(10);
+    // switches from the port are applied at start
+    const { s: s2 } = await make({ ruleSwitches: { load: () => ({ lion_execute: false }), save: async () => {} } });
+    expect((s2.view('rules.gift') as RV).rules.find((r) => r.id === 'lion_execute')!.enabled).toBe(false);
+  });
 });
 
 describe('settings store', () => {

@@ -7,6 +7,7 @@ import type { GameView, LogEntry, QueueView } from '../../../runtime/src/view.ts
 import type { BoardView } from '../../../runtime/src/leaderboard.ts';
 import type { TikTokView } from '../../../runtime/src/tiktok.ts';
 import type { GiftAlert } from '../../../runtime/src/session.ts';
+import type { RulesView } from '../../../runtime/src/rules-view.ts';
 
 const V = 1;
 type Pending = { resolve: (r: { ok: boolean; error?: string }) => void };
@@ -20,7 +21,7 @@ export type Health = {
   overlays: { path: string; name: string; size: string }[];
   characters: { id: string; name: string; description: string; maxHp: number }[];
 };
-export type { BoardView, GiftAlert, QueueView, LogEntry, GameView };
+export type { BoardView, GiftAlert, QueueView, LogEntry, GameView, RulesView };
 
 export class Connection {
   status = $state<'connecting' | 'online' | 'offline'>('connecting');
@@ -43,6 +44,7 @@ export class Connection {
   get queue(): QueueView | null { return (this.data['queues.actions'] as QueueView | undefined) ?? null; }
   get tiktok(): TikTokConnView | null { return (this.data['connection.tiktok'] as TikTokConnView | undefined) ?? null; }
   get alerts(): GiftAlert[] { return (this.data['alerts.gift'] as GiftAlert[] | undefined) ?? []; }
+  get rules(): RulesView | null { return (this.data['rules.gift'] as RulesView | undefined) ?? null; }
   board(scope: 'session' | 'daily' | 'alltime'): BoardView | null { return (this.data[`leaderboard.${scope}`] as BoardView | undefined) ?? null; }
 
   connect(): void {
