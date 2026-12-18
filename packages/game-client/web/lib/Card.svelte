@@ -7,7 +7,9 @@
 
 <button class="card {card.type} {card.rarity}" class:off={!playable} class:selected class:compact disabled={!onclick} {onclick} title={card.text}>
   <span class="cost">{cost}</span>
+  {#each card.extraCosts as xc (xc.attribute)}<span class="xcost" title="Also costs {xc.amount} {xc.name}">{xc.amount} {xc.name}</span>{/each}
   <span class="name">{card.name}</span>
+  {#if card.art}<img class="art" src={card.art} alt="" decoding="async" draggable="false" />{/if}
   <span class="type">{card.type}{card.target === 'singleEnemy' ? ' · target' : card.target === 'allEnemies' ? ' · all' : ''}</span>
   <span class="text">{card.text}</span>
   {#if footer}<span class="footer">{footer}</span>{/if}
@@ -25,8 +27,12 @@
   .card.off { filter: grayscale(.8) brightness(.6); }
   .cost { position: absolute; top: -12px; left: -12px; width: 44px; height: 44px; border-radius: 50%; background: #1f4f7a; border: 3px solid #9cc8f0;
     display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; }
+  .xcost { position: absolute; top: -10px; right: -8px; background: #5a3a12; border: 2px solid #f0a040; border-radius: 10px; padding: 1px 8px; font-size: 13px; font-weight: 700; }
   .name { font-size: 20px; font-weight: 700; }
   .type { font-size: 13px; color: #9aa3b8; text-transform: uppercase; letter-spacing: .05em; }
   .text { font-size: 15px; line-height: 1.3; flex: 1; display: flex; align-items: center; }
+  .art { width: 100%; height: 92px; object-fit: cover; border-radius: 8px; flex: none; }
+  .card.compact .art { height: 70px; }
+  .card:has(.art) { gap: 5px; } .card:has(.art) .text { font-size: 14px; }
   .footer { font-size: 15px; font-weight: 700; color: #ffd75e; }
 </style>

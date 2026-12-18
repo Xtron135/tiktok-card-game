@@ -1006,6 +1006,428 @@
         "immuneToExecute": true,
         "maxGiftDamagePerTurn": 50
       }
+    },
+    {
+      "id": "frost_wisp",
+      "name": "Frost Wisp",
+      "category": "normal",
+      "maxHp": {
+        "min": 14,
+        "max": 17
+      },
+      "intents": [
+        {
+          "id": "chill_touch",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 4,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "chilled",
+              "stacks": 1,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "drift",
+          "display": "defend",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 6,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "weightedRandom",
+            "options": [
+              {
+                "intent": "chill_touch",
+                "weight": 2,
+                "maxInARow": 1
+              },
+              {
+                "intent": "drift",
+                "weight": 1,
+                "maxInARow": 1
+              }
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 10,
+          "max": 18
+        }
+      }
+    },
+    {
+      "id": "reef_crab",
+      "name": "Reef Crab",
+      "category": "normal",
+      "maxHp": {
+        "min": 26,
+        "max": 30
+      },
+      "intents": [
+        {
+          "id": "pinch",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 6,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "shell_up",
+          "display": "defend",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 10,
+              "target": "self"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "pinch",
+              "shell_up",
+              "pinch"
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 15,
+          "max": 25
+        }
+      },
+      "startingStatuses": [
+        {
+          "status": "spiked_shell",
+          "stacks": 3
+        }
+      ]
+    },
+    {
+      "id": "cutthroat",
+      "name": "Cutthroat",
+      "category": "normal",
+      "maxHp": {
+        "min": 30,
+        "max": 34
+      },
+      "intents": [
+        {
+          "id": "rake",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 6,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "bleed",
+              "stacks": 2,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "vanish",
+          "display": "defend",
+          "effects": [
+            {
+              "op": "applyStatus",
+              "status": "evade",
+              "stacks": 1,
+              "target": "self"
+            },
+            {
+              "op": "gainBlock",
+              "amount": 5,
+              "target": "self"
+            }
+          ]
+        },
+        {
+          "id": "stab",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 10,
+              "target": "player"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "rake",
+              "vanish",
+              "stab"
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 15,
+          "max": 25
+        }
+      }
+    },
+    {
+      "id": "hex_parrot",
+      "name": "Hex Parrot",
+      "category": "normal",
+      "maxHp": {
+        "min": 16,
+        "max": 19
+      },
+      "intents": [
+        {
+          "id": "peck",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 3,
+              "target": "player",
+              "hits": 2
+            }
+          ]
+        },
+        {
+          "id": "jinx",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "addCard",
+              "card": "cursed_doubloon",
+              "to": "discard"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "peck",
+              "jinx",
+              "peck"
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 10,
+          "max": 18
+        }
+      }
+    },
+    {
+      "id": "drowned_captain",
+      "name": "Drowned Captain",
+      "category": "elite",
+      "maxHp": {
+        "min": 72,
+        "max": 78
+      },
+      "intents": [
+        {
+          "id": "cannon",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 16,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "cutlass_dance",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 6,
+              "target": "player",
+              "hits": 2
+            },
+            {
+              "op": "applyStatus",
+              "status": "bleed",
+              "stacks": 2,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "grog",
+          "display": "buff",
+          "effects": [
+            {
+              "op": "applyStatus",
+              "status": "tipsy",
+              "stacks": 2,
+              "target": "self"
+            },
+            {
+              "op": "gainBlock",
+              "amount": 10,
+              "target": "self"
+            }
+          ]
+        },
+        {
+          "id": "black_spot",
+          "display": "debuff",
+          "effects": [
+            {
+              "op": "addCard",
+              "card": "cursed_doubloon",
+              "to": "discard",
+              "count": 2
+            },
+            {
+              "op": "applyStatus",
+              "status": "marked",
+              "stacks": 5,
+              "target": "player"
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "cutlass_dance",
+              "black_spot",
+              "grog",
+              "cannon"
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 30,
+          "max": 40
+        }
+      }
+    },
+    {
+      "id": "frost_sentinel",
+      "name": "Frost Sentinel",
+      "category": "elite",
+      "maxHp": {
+        "min": 84,
+        "max": 90
+      },
+      "intents": [
+        {
+          "id": "ice_lance",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 12,
+              "target": "player"
+            },
+            {
+              "op": "applyStatus",
+              "status": "chilled",
+              "stacks": 1,
+              "target": "player"
+            }
+          ]
+        },
+        {
+          "id": "glacier",
+          "display": "defend",
+          "effects": [
+            {
+              "op": "gainBlock",
+              "amount": 18,
+              "target": "self"
+            },
+            {
+              "op": "applyStatus",
+              "status": "counter",
+              "stacks": 5,
+              "target": "self"
+            }
+          ]
+        },
+        {
+          "id": "avalanche",
+          "display": "attack",
+          "effects": [
+            {
+              "op": "damage",
+              "amount": 5,
+              "target": "player",
+              "hits": 3
+            }
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "main",
+          "pattern": {
+            "type": "sequence",
+            "intents": [
+              "ice_lance",
+              "glacier",
+              "avalanche"
+            ]
+          }
+        }
+      ],
+      "loot": {
+        "gold": {
+          "min": 35,
+          "max": 45
+        }
+      }
     }
   ]
 }

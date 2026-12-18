@@ -24,6 +24,8 @@ $Data = @(
   'projects',                  # your game projects incl. assets\ (cards, monsters, backgrounds, audio...)
   'userdata\leaderboards',     # leaderboard CSV (session / daily / all-time)
   'userdata\sessions',         # gift ledger CSV + journals
+  'userdata\settings',         # saved TikTok username + Euler key (encrypted for your Windows account)
+  'userdata\trash',            # projects deleted in Studio (recoverable)
   'spikes\.local\recordings'   # Phase 0 TikTok gift recordings
 )
 
@@ -75,6 +77,6 @@ foreach ($d in 'spikes\.local', 'userdata') {
 
 Write-Host ''
 Write-Host "OK Done ($removed item(s) removed, mode: $Mode)." -ForegroundColor Green
-if ($Mode -eq 'keep') { Write-Host '  Kept: projects\ (assets), userdata\leaderboards, userdata\sessions, spikes\.local\recordings (where they exist).' }
+if ($Mode -eq 'keep') { Write-Host '  Kept: projects\ (assets), userdata\leaderboards, userdata\sessions, userdata\settings, userdata\trash, spikes\.local\recordings (where they exist).' }
 Write-Host '  Source code and git history were not touched. To remove the whole folder, delete it yourself.'
 Write-Host "  Note: npm's shared download cache (%LocalAppData%\npm-cache) is used by other apps too and was left alone."

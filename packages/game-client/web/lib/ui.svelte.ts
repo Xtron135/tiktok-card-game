@@ -6,6 +6,7 @@ class Ui {
   error = $state('');
   showDeck = $state(false);
   showLog = $state(true);
+  showNewRun = $state(false);
   #t: ReturnType<typeof setTimeout> | null = null;
 
   clearSelection() { this.selectedCard = null; this.selectedPotion = null; }

@@ -10,7 +10,31 @@ import {
 import type { Clock, TimerHandle } from '@tcg/shared';
 import type { Topic } from '@tcg/protocol';
 import { z } from 'zod';
+import { viewerDisplayName } from '@tcg/schema';
 import { buildGameView, buildQueueView, describeEvent, type LogEntry, type LogKind } from './view.ts';
+import { Leaderboards, isSimulatedGift, type BoardScope, type LedgerRow } from './leaderboard.ts';
+import { TikTokSource, type DriverFactory } from './tiktok.ts';
+
+export type GiftAlert = { seq: number; at: string; name: string; gift: string; qty: number; coins: number; iconUrl: string | null; simulated: boolean };
+
+/** Saved TikTok connection settings (settings.ts in the real app, a stub in tests). */
+export interface TikTokSettingsPort {
+  peek(): { username: string; keySet: boolean };
+  load(): Promise<{ username: string; eulerKey: string | undefined }>;
+  save(username: string, eulerKey: string | undefined): Promise<void>;
+}
+
+/** Overlay pages served by the runtime (all .html: TikTok LIVE Studio Link source rule). */
+export const OVERLAYS = [
+  { path: '/overlay/action-queue.html', name: 'Gift action queue', size: '480x720' },
+  { path: '/overlay/super-attack-meter.html', name: 'Super Attack meter', size: '480x140' },
+  { path: '/overlay/super-attack-popup.html', name: 'Super Attack popup', size: '1280x400' },
+  { path: '/overlay/gift-alert.html', name: 'Gift alert', size: '900x220' },
+  { path: '/overlay/leaderboard.html', name: 'Leaderboard (this LIVE)', size: '480x640' },
+  { path: '/overlay/leaderboard-daily.html', name: 'Leaderboard (today)', size: '480x640' },
+  { path: '/overlay/leaderboard-alltime.html', name: 'Leaderboard (all time)', size: '480x640' },
+  { path: '/overlay/all-queues.html', name: 'All-in-one (queue + meter)', size: '480x900' },
+] as const;
 
 /** Gifts offered by the control panel's simulator (TikTok coin values). Custom gifts can be sent too. */
 export const SIM_GIFTS: SimGift[] = [
@@ -34,7 +58,7 @@ const Gift = z.object({ id: z.string().min(1).max(64), name: z.string().min(1).m
 /** Host commands accepted over the WebSocket (`command` frames). */
 export const SessionCommands = {
   'game.command': z.object({ cmd: CommandSchema }),
-  'game.newRun': z.object({ difficulty: z.string().max(40).optional(), seed: z.string().max(60).optional() }),
+  'game.newRun': z.object({ difficulty: z.string().max(40).optional(), seed: z.string().max(60).optional(), character: z.string().max(60).optional() }),
   'sim.gift': z.object({ viewer: Viewer, gift: Gift, qty: z.number().int().min(1).max(1000).default(1) }),
   'sim.streak': z.object({ viewer: Viewer, gift: Gift, count: z.number().int().min(1).max(200).default(5), gapMs: z.number().int().min(20).max(5000).default(200) }),
   'superAttack.threshold': z.object({ value: z.number().int().min(1).max(1000) }),
@@ -46,6 +70,10 @@ export const SessionCommands = {
   'queue.cancel': z.object({ id: z.string() }),
   'queue.clear': z.object({}),
   'queue.skipNext': z.object({}),
+  'tiktok.connect': z.object({ username: z.string().max(200).optional(), eulerKey: z.string().max(500).optional(), remember: z.boolean().default(true) }),
+  'tiktok.disconnect': z.object({}),
+  'leaderboard.resetSession': z.object({}),
+  'leaderboard.rebuild': z.object({}),
 } as const;
 export type SessionCommandName = keyof typeof SessionCommands;
 
@@ -55,9 +83,17 @@ export type SessionOptions = {
   clock: Clock;
   journal?: PipelineJournal | undefined;
   difficulty?: string | undefined;
+  character?: string | undefined;
   seed?: string | undefined;
   /** Interval for running immediate gift actions (ms). 0 = caller drives `step()` (tests). */
   stepMs?: number | undefined;
+  leaderboards?: Leaderboards | undefined;
+  /** Ledger rows for "Rebuild leaderboards" (reads every session's gift_ledger.csv). */
+  readLedgers?: (() => LedgerRow[]) | undefined;
+  /** Leaderboard CSV flush interval (ms). */
+  flushMs?: number | undefined;
+  tiktokDriver?: DriverFactory | undefined;
+  tiktokSettings?: TikTokSettingsPort | undefined;
 };
 
 export class LiveSession {
@@ -67,6 +103,7 @@ export class LiveSession {
   readonly sim: GiftSimulator;
   bridge: EngineBridge;
   difficulty: string;
+  character: string | undefined;
   readonly #log: LogEntry[] = [];
   #logSeq = 0;
   readonly #listeners = new Set<(topics: Set<Topic>) => void>();
@@ -75,14 +112,33 @@ export class LiveSession {
   #stepTimer: TimerHandle | null = null;
   readonly #stepMs: number;
   #running = false;
+  readonly leaderboards: Leaderboards;
+  readonly tiktok: TikTokSource | null;
+  readonly #settings: TikTokSettingsPort | undefined;
+  readonly #readLedgers: (() => LedgerRow[]) | undefined;
+  readonly #flushMs: number;
+  #lbTimer: TimerHandle | null = null;
+  readonly #alerts: GiftAlert[] = [];
+  #alertSeq = 0;
 
   constructor(o: SessionOptions) {
     this.content = o.content;
     this.clock = o.clock;
     this.difficulty = o.difficulty ?? 'normal';
+    this.character = o.character;
     this.#stepMs = o.stepMs ?? 100;
-    this.pipeline = new GiftPipeline({ clock: o.clock, rules: o.rules, journal: o.journal, source: 'simulator' });
+    this.pipeline = new GiftPipeline({ clock: o.clock, rules: o.rules, journal: o.journal, source: 'tiktok-live-connector' });
     this.sim = new GiftSimulator((raw) => this.pipeline.pushRaw(raw), o.clock);
+    this.leaderboards = o.leaderboards ?? new Leaderboards({ sessionId: 'session', now: () => o.clock.wallClock() });
+    this.#readLedgers = o.readLedgers;
+    this.#flushMs = o.flushMs ?? 5000;
+    this.#settings = o.tiktokSettings;
+    this.tiktok = o.tiktokDriver ? new TikTokSource({
+      clock: o.clock, factory: o.tiktokDriver,
+      sink: (raw) => this.pipeline.pushRaw(raw),
+      onChange: () => this.#touch('connection.tiktok'),
+      onLog: (level, text) => this.log(level === 'warn' ? 'warning' : 'system', text),
+    }) : null;
     this.bridge = this.#makeBridge(o.seed);
     this.pipeline.on((e) => this.#onPipeline(e));
     this.log('system', `New run (${this.difficulty}, seed ${this.bridge.state.seed})`);
@@ -101,7 +157,15 @@ export class LiveSession {
     this.#running = false;
     if (this.#stepTimer) this.clock.clearTimeout(this.#stepTimer);
     if (this.#flushTimer) this.clock.clearTimeout(this.#flushTimer);
-    this.#stepTimer = null; this.#flushTimer = null;
+    if (this.#lbTimer) this.clock.clearTimeout(this.#lbTimer);
+    this.#stepTimer = null; this.#flushTimer = null; this.#lbTimer = null;
+  }
+
+  /** Graceful exit: stop timers, disconnect TikTok, write leaderboards. */
+  async shutdown(): Promise<void> {
+    this.stop();
+    await this.tiktok?.stop(true);
+    await this.leaderboards.flush();
   }
 
   /** Run one due immediate gift action (if any). */
@@ -121,7 +185,16 @@ export class LiveSession {
       case 'queues.aggregation':
       case 'queues.gifts': return buildQueueView(this.pipeline);
       case 'queues.superAttack': return this.pipeline.superAttack.view();
-      case 'runtime.health': return { ok: true, difficulty: this.difficulty, gifts: SIM_GIFTS, viewers: SIM_VIEWERS, difficulties: this.content.dungeon.difficulties.map((d) => d.id) };
+      case 'leaderboard.session': return this.leaderboards.view('session');
+      case 'leaderboard.daily': return this.leaderboards.view('daily');
+      case 'leaderboard.alltime': return this.leaderboards.view('alltime');
+      case 'alerts.gift': return this.#alerts.slice(-20);
+      case 'connection.tiktok': {
+        const saved = this.#settings?.peek() ?? { username: '', keySet: false };
+        const v = this.tiktok?.view();
+        return { available: !!this.tiktok, savedUsername: saved.username, savedKey: saved.keySet, ...(v ?? { state: 'off', message: 'TikTok connection not available in this mode' }) };
+      }
+      case 'runtime.health': return { ok: true, difficulty: this.difficulty, gifts: SIM_GIFTS, viewers: SIM_VIEWERS, overlays: OVERLAYS, difficulties: this.content.dungeon.difficulties.map((d) => d.id), characters: [...this.content.characters.values()].map((c) => ({ id: c.id, name: c.name, description: c.description, maxHp: c.maxHp })) };
       default: return null;
     }
   }
@@ -144,7 +217,10 @@ export class LiveSession {
       case 'game.newRun': {
         const diff = (a.difficulty as string | undefined) ?? this.difficulty;
         if (!this.content.dungeon.difficulties.some((d) => d.id === diff)) return { ok: false, error: `Unknown difficulty ${diff}` };
+        const ch = (a.character as string | undefined) ?? this.character;
+        if (ch !== undefined && !this.content.characters.has(ch)) return { ok: false, error: `Unknown character ${ch}` };
         this.difficulty = diff;
+        this.character = ch;
         this.bridge = this.#makeBridge(a.seed as string | undefined);
         p.actions.clear(() => true, 'newRun');
         p.superAttack.update(p.actions);
@@ -163,6 +239,16 @@ export class LiveSession {
       case 'queue.cancel': if (!p.actions.cancel(a.id as string)) return { ok: false, error: 'No such waiting action' }; break;
       case 'queue.clear': this.log('system', `Cleared ${p.actions.clear()} actions`); break;
       case 'queue.skipNext': { const s = p.actions.skipNext(); if (s) this.log('system', `Skipped: ${s.label}`); break; }
+      case 'tiktok.connect': { void this.#connectTikTok(a.username as string | undefined, a.eulerKey as string | undefined, a.remember as boolean); return { ok: true }; }
+      case 'tiktok.disconnect': { if (this.tiktok) void this.tiktok.stop(); return { ok: true }; }
+      case 'leaderboard.resetSession': this.leaderboards.resetSession(); this.log('system', 'Session leaderboard reset'); this.#touchBoards(['session']); return { ok: true };
+      case 'leaderboard.rebuild': {
+        if (!this.#readLedgers) return { ok: false, error: 'Rebuild needs the gift ledger files (not available in this mode)' };
+        const r = this.leaderboards.rebuild(this.#readLedgers());
+        this.log('system', `Leaderboards rebuilt from ${r.rows} ledger rows (${r.duplicates} duplicates skipped)`);
+        this.#touchBoards(['daily', 'alltime']);
+        return { ok: true };
+      }
     }
     p.superAttack.update(p.actions);
     this.#touch('queues.actions', 'queues.superAttack', 'game.state');
@@ -172,7 +258,7 @@ export class LiveSession {
   hostCommand(cmd: Command): { ok: true } | { ok: false; error: string } {
     const r = this.bridge.hostCommand(cmd);
     if (!r.ok) return { ok: false, error: r.error };
-    if (r.burst) this.log('super', `SUPER ATTACK! ${r.burst.actionIds.length} actions fired, monsters skip their turn`);
+    if (r.burst) this.log('super', `SUPER ATTACK! ${r.burst.actionIds.length} action${r.burst.actionIds.length === 1 ? "" : "s"} fired, monsters skip their turn`);
     this.#logEvents(r.events);
     this.#touch('game.state', 'queues.actions', 'queues.superAttack');
     return { ok: true };
@@ -186,8 +272,50 @@ export class LiveSession {
 
   // ---------- internals ----------
 
+  /** Start TikTok with the given (or saved) username/key; optionally remember them. */
+  async #connectTikTok(username: string | undefined, eulerKey: string | undefined, remember: boolean): Promise<void> {
+    if (!this.tiktok) { this.log('warning', 'TikTok connection is not available in this mode'); return; }
+    let saved: { username: string; eulerKey: string | undefined } = { username: '', eulerKey: undefined };
+    try { if (this.#settings) saved = await this.#settings.load(); } catch (e) { this.log('warning', `Could not read saved TikTok settings: ${String(e)}`); }
+    const user = username?.trim() || saved.username;
+    const key = eulerKey === undefined ? saved.eulerKey : (eulerKey.trim() || undefined);
+    const r = this.tiktok.start(user, key);
+    if (!r.ok) { this.log('warning', `TikTok: ${r.error}`); this.#touch('connection.tiktok'); return; }
+    if (remember && this.#settings) {
+      try { await this.#settings.save(this.tiktok.view().username, eulerKey === undefined ? undefined : eulerKey.trim()); }
+      catch (e) { this.log('warning', `Could not save TikTok settings: ${String(e)}`); }
+      this.#touch('connection.tiktok');
+    }
+  }
+
+  #touchBoards(scopes: BoardScope[]): void {
+    this.#touch(...scopes.map((s) => `leaderboard.${s}` as Topic));
+    if (this.#lbTimer || !this.leaderboards.dirty) return;
+    this.#lbTimer = this.clock.setTimeout(() => {
+      this.#lbTimer = null;
+      const before = this.leaderboards.warning;
+      void this.leaderboards.flush().then(() => {
+        if (this.leaderboards.warning && this.leaderboards.warning !== before) this.log('warning', this.leaderboards.warning);
+        if (this.leaderboards.warning !== before) this.#touch('leaderboard.session', 'leaderboard.daily', 'leaderboard.alltime');
+        if (this.leaderboards.dirty) this.#touchBoards([]);
+      });
+    }, this.#flushMs);
+  }
+
+  #onGiftReceived(ev: import('@tcg/schema').GiftEvent): void {
+    const scopes = this.leaderboards.addGift(ev);
+    if (scopes.length) this.#touchBoards(scopes);
+    this.#alerts.push({
+      seq: ++this.#alertSeq, at: this.clock.wallClock().toISOString(),
+      name: viewerDisplayName(ev.user), gift: ev.gift.name, qty: ev.quantity, coins: ev.totalCoins,
+      iconUrl: ev.gift.iconUrl ?? null, simulated: isSimulatedGift(ev),
+    });
+    if (this.#alerts.length > 50) this.#alerts.splice(0, this.#alerts.length - 50);
+    this.#touch('alerts.gift');
+  }
+
   #makeBridge(seed: string | undefined): EngineBridge {
-    const state = newRun(this.content, { seed: seed ?? String(Math.floor(this.clock.wallClock().getTime() % 1e9)), difficultyId: this.difficulty }).state;
+    const state = newRun(this.content, { seed: seed ?? String(Math.floor(this.clock.wallClock().getTime() % 1e9)), difficultyId: this.difficulty, characterId: this.character }).state;
     return new EngineBridge({ content: this.content, state, pipeline: this.pipeline, clock: this.clock });
   }
 
@@ -199,7 +327,10 @@ export class LiveSession {
   #onPipeline(e: PipelineEvent): void {
     switch (e.type) {
       case 'gift':
-        if (e.entry.status === 'received') this.log('gift', `${e.entry.event.user.nickname} sent ${e.entry.event.quantity}x ${e.entry.event.gift.name} (${e.entry.event.totalCoins} coins)`);
+        if (e.entry.status === 'received') {
+          this.log('gift', `${viewerDisplayName(e.entry.event.user)} sent ${e.entry.event.quantity}x ${e.entry.event.gift.name} (${e.entry.event.totalCoins} coins)`);
+          this.#onGiftReceived(e.entry.event);
+        }
         this.#touch('queues.actions');
         break;
       case 'bucket': this.#touch('queues.actions'); break;

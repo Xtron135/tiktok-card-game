@@ -67,3 +67,28 @@ Each file is `{ "schemaVersion": 1, "items": [ ... ] }` (or a bare array). `dung
 - Monster block resets at the start of their turn; player block at the start of the player's turn. No "keep block" effects yet.
 - No advanced scripting (proposal §5.3): effect ops only.
 - Text is English and generated from effects (`describeEffects`); i18n later.
+
+## Content mix (2026-12-18): extra mechanics
+
+Mechanics drawn from the wider roguelike deckbuilder genre (the owner pointed at Card Guardians and Pirates Outlaws as references besides Slay the Spire). They are all data-driven, and names and text are original.
+
+| Mechanic | Where | How |
+|---|---|---|
+| **Extra costs / Ammo** | card `extraCosts: [{ attribute, amount }]` | The card is only playable if the player attribute is high enough, and it is paid on play. Ammo = attribute `ammo` (max 3, refilled each combat). Reload = `setAttribute add`. |
+| **Evade** | status `dodge: true` | Each stack fully dodges one attack hit (from a card or an intent; not statuses, relics, potions or gifts). |
+| **Counter / Spiked Shell** | status `retaliate: 'stacks' \| n` | After taking an attack hit, it deals damage back to the attacker. |
+| **Marked** | status `consumeOnHit: true` + `incomingDamage add` | Boosts one hit, then disappears. |
+| **Lifesteal** | damage op `lifesteal: %`, status `lifesteal: %` | Heals that % of the HP removed. |
+| **Bleed** | status hook `onAttack` | The holder loses HP each time it attacks. |
+| **Curses** | card `onTurnEndInHand: [...]` | Effects run if the card is still in hand at end of turn (e.g. Cursed Doubloon: lose 2 HP). |
+| **Combo** | condition `{ cardsPlayed: { op, value } }` | E.g. bonus damage if 2+ cards were played before this one this turn. |
+| **Character HUD attributes** | character `showAttributes: ['ammo']` | Shown in the top bar and on cards ("1 Ammo"). |
+
+New starter content:
+
+- **Lanun**, a second character: a sea raider with cutlass + flintlock (Ammo), evade, counters, bleed, lifesteal, Broadside.
+- 10 new statuses and 4 Pendekar cards.
+- 6 monsters: Frost Wisp, Reef Crab, Cutthroat, Hex Parrot, and the elites Drowned Captain and Frost Sentinel.
+- 4 relics and 2 potions.
+
+Pick the character on the **New run** screen. `run.bat sim` now simulates every character. Bot win rate on Normal: Pendekar ~35%, Lanun ~21%. The bot doesn't plan reloads well, so humans do better with Lanun.

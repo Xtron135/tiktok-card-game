@@ -145,6 +145,66 @@
       "monsters": [
         "crystal_wyrm"
       ]
+    },
+    {
+      "id": "e_wisps",
+      "tier": "easy",
+      "monsters": [
+        "frost_wisp",
+        "frost_wisp"
+      ]
+    },
+    {
+      "id": "n_crab",
+      "tier": "normal",
+      "monsters": [
+        "reef_crab"
+      ]
+    },
+    {
+      "id": "n_cutthroat",
+      "tier": "normal",
+      "monsters": [
+        "cutthroat"
+      ]
+    },
+    {
+      "id": "n_parrots",
+      "tier": "normal",
+      "monsters": [
+        "hex_parrot",
+        "hex_parrot"
+      ]
+    },
+    {
+      "id": "h_pirates",
+      "tier": "hard",
+      "monsters": [
+        "cutthroat",
+        "hex_parrot"
+      ]
+    },
+    {
+      "id": "el_captain",
+      "tier": "elite",
+      "monsters": [
+        "drowned_captain"
+      ]
+    },
+    {
+      "id": "a2_crabs",
+      "tier": "normal",
+      "monsters": [
+        "reef_crab",
+        "frost_wisp"
+      ]
+    },
+    {
+      "id": "a2_el_sentinel",
+      "tier": "elite",
+      "monsters": [
+        "frost_sentinel"
+      ]
     }
   ]
 }

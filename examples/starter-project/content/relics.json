@@ -192,6 +192,79 @@
           }
         ]
       }
+    },
+    {
+      "id": "powder_horn",
+      "name": "Powder Horn",
+      "rarity": "starter",
+      "description": "At the start of your turn, reload 1 Ammo.",
+      "hooks": {
+        "onPlayerTurnStart": [
+          {
+            "op": "setAttribute",
+            "attribute": "ammo",
+            "mode": "add",
+            "amount": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "spiked_bracer",
+      "name": "Spiked Bracer",
+      "rarity": "common",
+      "description": "Start each combat with 3 Counter.",
+      "hooks": {
+        "onCombatStart": [
+          {
+            "op": "applyStatus",
+            "status": "counter",
+            "stacks": 3,
+            "target": "player"
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
+    },
+    {
+      "id": "leech_charm",
+      "name": "Leech Charm",
+      "rarity": "uncommon",
+      "description": "Start each combat with 2 Bloodthirst.",
+      "hooks": {
+        "onCombatStart": [
+          {
+            "op": "applyStatus",
+            "status": "bloodthirst",
+            "stacks": 2,
+            "target": "player"
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
+    },
+    {
+      "id": "lucky_feather",
+      "name": "Lucky Feather",
+      "rarity": "uncommon",
+      "description": "Start each combat with 1 Evade.",
+      "hooks": {
+        "onCombatStart": [
+          {
+            "op": "applyStatus",
+            "status": "evade",
+            "stacks": 1,
+            "target": "player"
+          }
+        ]
+      },
+      "pools": [
+        "shrine"
+      ]
     }
   ]
 }

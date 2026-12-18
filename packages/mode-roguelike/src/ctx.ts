@@ -136,6 +136,7 @@ export function evalCondition(ctx: Ctx, k: Condition, scope: EffectScope): boole
   if ('enemiesAlive' in k) return cmp(aliveMonsters(ctx).length, k.enemiesAlive.op, k.enemiesAlive.value);
   if ('gold' in k) return cmp(ctx.s.player.gold, k.gold.op, k.gold.value);
   if ('attribute' in k) return cmp(ctx.s.player.attributes[k.attribute] ?? 0, k.op, k.value);
+  if ('cardsPlayed' in k) return cmp(ctx.s.combat?.cardsPlayedThisTurn ?? 0, k.cardsPlayed.op, k.cardsPlayed.value);
   if ('hpBelowPercent' in k) {
     const ref = resolveTargets(ctx, k.of, scope)[0];
     const e = ref === undefined ? undefined : entity(ctx, ref);

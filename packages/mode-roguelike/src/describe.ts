@@ -17,14 +17,20 @@ function cond(k: Condition): string {
   if ('enemiesAlive' in k) return `enemies ${k.enemiesAlive.op} ${k.enemiesAlive.value}`;
   if ('attribute' in k) return `${k.attribute} ${k.op} ${k.value}`;
   if ('gold' in k) return `gold ${k.gold.op} ${k.gold.value}`;
+  if ('cardsPlayed' in k) return `cards played this turn ${k.cardsPlayed.op} ${k.cardsPlayed.value}`;
   if ('all' in k) return k.all.map(cond).join(' and ');
   if ('any' in k) return k.any.map(cond).join(' or ');
   return `not (${cond(k.not)})`;
 }
 
-export function describeEffects(content: Content | null, effects: readonly EffectOp[]): string {
-  return effects.map((e) => describeOne(content, e)).filter(Boolean).join(' ');
+/** `monster: true` describes a monster's intent: there 'player' is the opponent, not the actor. */
+export function describeEffects(content: Content | null, effects: readonly EffectOp[], opts?: { monster?: boolean }): string {
+  const prev = monsterView;
+  monsterView = opts?.monster ?? false;
+  try { return effects.map((e) => describeOne(content, e)).filter(Boolean).join(' '); } finally { monsterView = prev; }
 }
+let monsterView = false;
+const isActor = (t: TargetSel) => t === 'self' || (t === 'player' && !monsterView);
 
 function name(content: Content | null, kind: 'statuses' | 'cards' | 'relics' | 'potions' | 'monsters', ref: string | { pool: string }): string {
   if (typeof ref !== 'string') return `a random ${ref.pool} ${kind.replace(/es$|s$/, '')}`;
@@ -36,15 +42,15 @@ function describeOne(c: Content | null, e: EffectOp): string {
   switch (e.op) {
     case 'damage': {
       const hits = e.hits !== undefined && e.hits !== 1 ? ` x${amt(e.hits)}` : '';
-      return `Deal ${amt(e.amount)} damage${hits}${tgt(e.target)}${e.pierceBlock ? ' (ignores Block)' : ''}.`;
+      return `Deal ${amt(e.amount)} damage${hits}${tgt(e.target)}${e.pierceBlock ? ' (ignores Block)' : ''}${e.lifesteal ? `, heal ${e.lifesteal}% of it` : ''}.`;
     }
-    case 'loseHp': return e.target === 'self' || e.target === 'player' ? `Lose ${amt(e.amount)} HP.` : `${amt(e.amount)} HP loss${tgt(e.target)}.`;
-    case 'gainBlock': return e.target === 'self' || e.target === 'player' ? `Gain ${amt(e.amount)} Block.` : `Give ${amt(e.amount)} Block${tgt(e.target)}.`;
+    case 'loseHp': return isActor(e.target) ? `Lose ${amt(e.amount)} HP.` : `${amt(e.amount)} HP loss${tgt(e.target)}.`;
+    case 'gainBlock': return isActor(e.target) ? `Gain ${amt(e.amount)} Block.` : `Give ${amt(e.amount)} Block${tgt(e.target)}.`;
     case 'removeBlock': return `Remove ${e.amount === 'all' ? 'all' : amt(e.amount)} Block${tgt(e.target)}.`;
     case 'heal': return `Heal ${amt(e.amount)} HP.`;
     case 'gainMaxHp': return `Gain ${amt(e.amount)} Max HP.`;
     case 'applyStatus': {
-      const who = e.target === 'self' || e.target === 'player' ? 'Gain' : 'Apply';
+      const who = isActor(e.target) ? 'Gain' : 'Apply';
       return `${who} ${amt(e.stacks)} ${name(c, 'statuses', e.status)}${who === 'Apply' ? tgt(e.target) : ''}.`;
     }
     case 'removeStatus': return `Remove ${e.status === 'allDebuffs' ? 'all debuffs' : e.status === 'allBuffs' ? 'all buffs' : name(c, 'statuses', e.status)}.`;

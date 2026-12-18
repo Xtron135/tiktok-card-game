@@ -17,7 +17,7 @@ const TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 
-export type ServerOptions = { session: LiveSession; staticDir: string; port?: number | undefined; host?: string | undefined; version?: string | undefined };
+export type ServerOptions = { session: LiveSession; staticDir: string; port?: number | undefined; host?: string | undefined; version?: string | undefined; /** Built project images, served at /media/. */ mediaDir?: string | null | undefined };
 export type RunningServer = { server: Server; port: number; url: string; close(): Promise<void> };
 
 export function isLocalOrigin(origin: string | undefined): boolean {
@@ -34,7 +34,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const seq = new SeqCounter();
   const subs = new Map<WebSocket, Set<Topic>>();
 
-  const server = createServer((req, res) => { void serveStatic(root, req, res); });
+  const media = o.mediaDir ? resolve(o.mediaDir) : null;
+  const server = createServer((req, res) => { void serveStatic(root, req, res, media); });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
   server.on('upgrade', (req, socket, head) => {
@@ -48,7 +49,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
 
   wss.on('connection', (ws) => {
     subs.set(ws, new Set());
-    send(ws, { v: PROTOCOL_VERSION, t: 'hello', serverVersion: o.version ?? '0.4.0', buildId: 'dev', topics: [...TOPICS] });
+    send(ws, { v: PROTOCOL_VERSION, t: 'hello', serverVersion: o.version ?? '0.5.0', buildId: 'dev', topics: [...TOPICS] });
     ws.on('message', (data) => {
       const msg = parseClientMessage(String(data));
       if (!msg) return;
@@ -85,18 +86,27 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   };
 }
 
-async function serveStatic(root: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function serveStatic(root: string, req: IncomingMessage, res: ServerResponse, media: string | null = null): Promise<void> {
   try {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
     let path = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
     if (path === '/') { res.writeHead(302, { location: '/control.html' }).end(); return; }
     if (path === '/favicon.ico') { res.writeHead(204).end(); return; }
     if (path === '/api/health') { res.writeHead(200, { 'content-type': TYPES['.json']! }).end('{"ok":true}'); return; }
+    if (path.startsWith('/media/')) {
+      const name = path.slice(7);
+      if (!media || !/^[A-Za-z0-9_.-]+\.webp$/.test(name)) { res.writeHead(404).end(); return; }
+      const body = await readFile(join(media, name)).catch(() => null);
+      if (!body) { res.writeHead(404).end(); return; }
+      res.writeHead(200, { 'content-type': TYPES['.webp']!, 'cache-control': 'max-age=86400, immutable' });
+      res.end(req.method === 'HEAD' ? undefined : body);
+      return;
+    }
     path = normalize(path).replace(/^([/\\])+/, '');
     const file = join(root, path);
     if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end(); return; }
     const st = await stat(file).catch(() => null);
-    if (!st || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found. Pages: /game.html, /control.html'); return; }
+    if (!st || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found. Pages: /game.html, /control.html, /overlay/*.html'); return; }
     const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': type, 'cache-control': extname(file) === '.html' ? 'no-cache' : 'max-age=3600' });

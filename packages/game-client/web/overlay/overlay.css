@@ -1,0 +1,7 @@
+/* Overlays: transparent page (LIVE Studio / OBS composite them over the stream). */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; color: #fff; font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden; user-select: none; }
+.ov-panel { background: #0d0f14d9; border: 2px solid #3a4258; border-radius: 16px; padding: 16px 18px; }
+.ov-title { font-size: 26px; font-weight: 800; letter-spacing: .5px; margin: 0 0 10px; color: #d9c8ff; text-shadow: 0 2px 4px #000; }
+.ov-shadow { text-shadow: 0 2px 4px #000, 0 0 2px #000; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

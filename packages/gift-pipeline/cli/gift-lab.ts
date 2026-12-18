@@ -46,7 +46,7 @@ function render(content: Content, s: RunState, p: GiftPipeline): void {
   if (s.phase === 'combat' && s.combat) {
     for (const m of s.combat.monsters.filter((x) => x.alive)) {
       const it = content.monsters.get(m.id)?.intents.find((i) => i.id === m.intent);
-      console.log(`  ${C.red}${content.monsters.get(m.id)?.name}${C.reset} HP ${m.hp}/${m.maxHp} Block ${m.block}  ${C.dim}${it ? describeEffects(content, it.effects) : ''}${C.reset}`);
+      console.log(`  ${C.red}${content.monsters.get(m.id)?.name}${C.reset} HP ${m.hp}/${m.maxHp} Block ${m.block}  ${C.dim}${it ? describeEffects(content, it.effects, { monster: true }) : ''}${C.reset}`);
     }
     if (s.combat.nextPlayerAttack) console.log(`  ${C.magenta}Next attack: +${s.combat.nextPlayerAttack.add}${s.combat.nextPlayerAttack.execute ? ' EXECUTE' : ''}${C.reset}`);
     if (s.combat.skipMonsterTurns) console.log(`  ${C.yellow}Monsters skip next turn${C.reset}`);

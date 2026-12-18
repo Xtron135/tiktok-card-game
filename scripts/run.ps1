@@ -2,7 +2,7 @@
 # First run downloads a private copy of Node.js 24 LTS into .runtime\ (no admin rights, nothing system-wide),
 # verifies its SHA-256, then installs the pinned npm packages. Later runs skip what is already there.
 # Usage:  run.bat            (menu)
-#         run.bat <command> [option]  (doctor | setup | tiktok | studio-check | assets | test | check | game | play | sim | giftlab | repair), e.g. run.bat tiktok --anon
+#         run.bat <command> [option]  (doctor | setup | tiktok | studio-check | assets | test | check | game | studio | play | sim | giftlab | repair), e.g. run.bat tiktok --anon
 # Updating: after `git pull` just run run.bat again. It notices a changed package-lock.json or Node version and
 # reinstalls automatically. `run.bat repair` forces a clean reinstall of Node + packages (your data is untouched).
 # run.bat strips leading dashes from the option (PowerShell 5.1 would read "--anon" as a parameter name); we add "--" back here.
@@ -117,15 +117,29 @@ function Run-Cmd([string]$cmd, [string[]]$rest) {
     return
   }
   if ($cmd -eq 'game') {
-    # Phase 4: build the browser game client, then start the runtime server and open the game view
+    # Phase 4/5: build the browser client, start the runtime server, open the game view + control panel
     Push-Location $Root
     try {
       Say 'Building game client...'
       & node (Join-Path $Root 'node_modules\vite\bin\vite.js') build packages\game-client --logLevel warn
       if ($LASTEXITCODE -ne 0) { Warn 'Game client build failed'; return }
       $url = 'http://127.0.0.1:7420/game.html'
-      Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', "Start-Sleep -Seconds 2; Start-Process '$url'")
+      $ctl = 'http://127.0.0.1:7420/control.html'
+      Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', "Start-Sleep -Seconds 2; Start-Process '$ctl'; Start-Sleep -Milliseconds 700; Start-Process '$url'")
       & node --disable-warning=ExperimentalWarning packages\runtime\cli\serve.ts @rest
+    } finally { Pop-Location }
+    return
+  }
+  if ($cmd -eq 'studio') {
+    # Phase 6: Studio (projects, asset library, art, validator, Build for Live) on 127.0.0.1:7430
+    Push-Location $Root
+    try {
+      Say 'Building Studio + game client...'
+      & node (Join-Path $Root 'node_modules\vite\bin\vite.js') build packages\game-client --logLevel warn
+      if ($LASTEXITCODE -ne 0) { Warn 'Client build failed'; return }
+      $url = 'http://127.0.0.1:7430/studio.html'
+      Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', "Start-Sleep -Seconds 2; Start-Process '$url'")
+      & node --disable-warning=ExperimentalWarning packages\studio\cli\studio.ts @rest
     } finally { Pop-Location }
     return
   }
@@ -136,7 +150,7 @@ function Run-Cmd([string]$cmd, [string[]]$rest) {
     try { & node --disable-warning=ExperimentalWarning $tool @rest } finally { Pop-Location }
     return
   }
-  if (-not $scripts.ContainsKey($cmd)) { Warn "Unknown command '$cmd'. Use: $(($scripts.Keys + 'check', 'game', 'play', 'sim', 'giftlab', 'repair') -join ' | ')"; return }
+  if (-not $scripts.ContainsKey($cmd)) { Warn "Unknown command '$cmd'. Use: $(($scripts.Keys + 'check', 'game', 'studio', 'play', 'sim', 'giftlab', 'repair') -join ' | ')"; return }
   Push-Location $AppDir
   try { & node @($scripts[$cmd] + $rest) } finally { Pop-Location }
 }
@@ -166,7 +180,8 @@ while ($true) {
   Write-Host '  9) Play the game engine in this window (text mode)'
   Write-Host ' 10) Balance simulation (bot plays 200 runs)'
   Write-Host ' 11) Gift Lab (play + simulated TikTok gifts, no LIVE needed)'
-  Write-Host ' 12) PLAY IN BROWSER (game view, mouse)'
+  Write-Host ' 12) PLAY IN BROWSER (game view + control panel: gifts, Super Attack, TikTok LIVE, overlays)'
+  Write-Host ' 13) STUDIO (projects, art upload, validate, Build for Live)'
   Write-Host '  0) Exit'
   $c = Read-Host 'Choose'
   if ($null -eq $c -or $c -eq '0' -or $c -eq 'q') { break }
@@ -192,5 +207,6 @@ while ($true) {
     if (-not $d) { $d = 'normal' }
     Run-Cmd 'game' @('--difficulty', $d)
   }
-  elseif ($menu.ContainsKey($c)) { Run-Cmd $menu[$c] @() } else { Warn 'Pick 0-12' }
+  elseif ($c -eq '13') { Run-Cmd 'studio' @() }
+  elseif ($menu.ContainsKey($c)) { Run-Cmd $menu[$c] @() } else { Warn 'Pick 0-13' }
 }

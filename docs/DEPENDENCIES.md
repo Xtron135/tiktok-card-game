@@ -49,6 +49,19 @@ Phase 3 (gift pipeline) added **no new dependencies** either: `@tcg/gift-pipelin
 
 The client is built on your PC by `run.bat game` (about 1 second). The built files are not committed.
 
+### Phase 5 (TikTok connection in the runtime)
+
+| Package | Pinned | Released | Used by | Notes |
+|---|---|---|---|---|
+| `tiktok-live-connector` | **2.6.0** | 2026-12-10 | `@tcg/runtime` | Same version the Phase 0 spike proved on a real LIVE (exception to the 2-week rule, see above). Loaded only when you press Connect. Its dependencies resolve to the same versions as the spike (`tiktok-live-api-sdk` 0.9.2, `tiktok-api-sdk` 0.2.1, `tiktok-live-proto` 0.2.4, `ws` 8.23.2 shared). |
+
+### Phase 6 (Studio core)
+
+| Package | Pinned | Released | Used by | Notes |
+|---|---|---|---|---|
+| `sharp` | **0.35.6** | 2026-11-28 | `@tcg/studio` | Same version as the Phase 0 spike. Reads uploads, makes thumbnails and the WebP images for Build for Live. |
+| `fflate` | **0.8.3** | 2026-05-16 | `@tcg/studio` | Zip for `.tcgpack` export/import. Pure JS, no native code. 0.8.4 (2026-12-07) is newer than two weeks, so not taken yet. |
+
 ## Planned for later phases
 
 Tauri 2 (current 2.13.1) is only added in Phase 10.

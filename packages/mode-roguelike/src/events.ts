@@ -30,7 +30,7 @@ export type EngineEvent =
   | { type: 'cardMoved'; uid: number; to: 'discard' | 'exhaust' | 'played' | 'hand' | 'draw' | 'deck' | 'removed' }
   | { type: 'cardAdded'; uid: number; id: string; to: string }
   | { type: 'cardUpgraded'; uid: number; id: string; level: number }
-  | { type: 'damage'; source: EntityRef | null; target: EntityRef; amount: number; blocked: number; hpLost: number; external: boolean }
+  | { type: 'damage'; source: EntityRef | null; target: EntityRef; amount: number; blocked: number; hpLost: number; external: boolean; dodged?: boolean | undefined }
   | { type: 'hpLost'; target: EntityRef; amount: number }
   | { type: 'healed'; target: EntityRef; amount: number }
   | { type: 'blockGained'; target: EntityRef; amount: number }

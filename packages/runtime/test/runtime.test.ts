@@ -100,6 +100,16 @@ describe('game view', () => {
     expect(s.handle('game.newRun', { difficulty: 'impossible' }).ok).toBe(false);
   });
 
+  it('new run with the second character shows its Ammo and ammo-cost cards', async () => {
+    const s = await session('lanun');
+    expect(s.handle('game.newRun', { character: 'lanun' })).toEqual({ ok: true });
+    const v = toCombat(s);
+    expect(v.player.characterId).toBe('lanun');
+    expect(v.player.attributes).toEqual([{ id: 'ammo', name: 'Ammo', value: 3, max: 3 }]);
+    expect(v.deck.some((c) => c.extraCosts.some((x) => x.name === 'Ammo'))).toBe(true);
+    expect(s.handle('game.newRun', { character: 'nobody' }).ok).toBe(false);
+  });
+
   it('intent summary classifies attacks / blocks / debuffs', () => {
     expect(intentSummary([{ op: 'damage', amount: 6, hits: 2, target: 'player' } as never])).toEqual({ kind: 'attack', damage: 6, hits: 2 });
     expect(intentSummary([{ op: 'gainBlock', amount: 5, target: 'self' } as never]).kind).toBe('defend');

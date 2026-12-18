@@ -70,6 +70,9 @@ export function playableReason(ctx: Ctx, inst: CardInstance): string | null {
   const def = cardDef(ctx, inst);
   if (def.cost === 'unplayable') return 'This card cannot be played';
   if (typeof def.cost === 'number' && def.cost > ctx.s.player.energy) return 'Not enough energy';
+  for (const xc of def.extraCosts) {
+    if ((ctx.s.player.attributes[xc.attribute] ?? 0) < xc.amount) return `Not enough ${ctx.content.attributes.get(xc.attribute)?.name ?? xc.attribute}`;
+  }
   return null;
 }
 
@@ -96,6 +99,10 @@ export function playCard(ctx: Ctx, uid: number, target: number | undefined): voi
   const x = def.cost === 'X' ? p.energy : 0;
   p.energy -= def.cost === 'X' ? p.energy : (def.cost as number);
   emit(ctx, { type: 'energyChanged', energy: p.energy });
+  for (const xc of def.extraCosts) {
+    p.attributes[xc.attribute] = (p.attributes[xc.attribute] ?? 0) - xc.amount;
+    emit(ctx, { type: 'attributeChanged', attribute: xc.attribute, value: p.attributes[xc.attribute] as number });
+  }
   c.hand.splice(idx, 1);
   const isAttack = isAttackType(ctx, def.type);
   emit(ctx, { type: 'cardPlayed', uid, id: inst.id, target: selected, isAttack });
@@ -170,6 +177,12 @@ export function endTurn(ctx: Ctx): void {
   runRelicHook(ctx, 'onPlayerTurnEnd');
   decayStatuses(ctx, 'player', 'turnEnd');
   if (isOver(ctx)) return;
+  // curses (and other cards) that punish you for keeping them in hand
+  for (const inst of [...c.hand]) {
+    const def = cardDef(ctx, inst);
+    if (def.onTurnEndInHand.length) runEffects(ctx, def.onTurnEndInHand, { source: { kind: 'card', uid: inst.uid, cardType: def.type, isAttack: false }, selected: null, vars: {} });
+    if (isOver(ctx)) return;
+  }
   // hand cleanup
   for (const inst of c.hand.splice(0)) {
     const kw = cardDef(ctx, inst).keywords;

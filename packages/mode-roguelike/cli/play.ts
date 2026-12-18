@@ -78,7 +78,7 @@ function render(content: Content, s: RunState): void {
     console.log(`Turn ${c.turn}  Energy ${C.bold}${p.energy}/${p.maxEnergy}${C.reset}  Block ${p.block}${statusText(content, p.statuses)}  Draw ${c.draw.length} | Discard ${c.discard.length}${c.skipMonsterTurns ? `  ${C.yellow}Monsters skip next turn x${c.skipMonsterTurns}${C.reset}` : ''}`);
     for (const m of c.monsters.filter((x) => x.alive)) {
       const intent = content.monsters.get(m.id)?.intents.find((i) => i.id === m.intent);
-      console.log(`  ${C.red}${monsterName(content, s, m.uid)}${C.reset} HP ${m.hp}/${m.maxHp} Block ${m.block}${statusText(content, m.statuses)}  ${C.dim}intent: ${intent ? `${intent.display} - ${describeEffects(content, intent.effects)}` : '-'}${C.reset}`);
+      console.log(`  ${C.red}${monsterName(content, s, m.uid)}${C.reset} HP ${m.hp}/${m.maxHp} Block ${m.block}${statusText(content, m.statuses)}  ${C.dim}intent: ${intent ? `${intent.display} - ${describeEffects(content, intent.effects, { monster: true })}` : '-'}${C.reset}`);
     }
   }
   if (s.phase === 'event' && s.event) {

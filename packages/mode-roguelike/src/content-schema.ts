@@ -30,6 +30,7 @@ export type Condition =
   | { turnAtLeast: number }
   | { enemiesAlive: { op: Cmp; value: number } }
   | { attribute: string; op: Cmp; value: number }
+  | { cardsPlayed: { op: Cmp; value: number } }
   | { gold: { op: Cmp; value: number } }
   | { all: Condition[] }
   | { any: Condition[] }
@@ -42,6 +43,7 @@ export const ConditionSchema: z.ZodType<Condition> = z.lazy(() =>
     z.object({ turnAtLeast: z.number().int() }),
     z.object({ enemiesAlive: z.object({ op: CmpSchema, value: z.number() }) }),
     z.object({ attribute: IdSchema, op: CmpSchema, value: z.number() }),
+    z.object({ cardsPlayed: z.object({ op: CmpSchema, value: z.number() }) }),
     z.object({ gold: z.object({ op: CmpSchema, value: z.number() }) }),
     z.object({ all: z.array(ConditionSchema) }),
     z.object({ any: z.array(ConditionSchema) }),
@@ -59,7 +61,7 @@ type Opt<T> = T | undefined;
 export type PoolRef = string | { pool: string };
 
 export type EffectOp =
-  | { op: 'damage'; amount: Amount; target: TargetSel; hits?: Opt<Amount>; pierceBlock?: Opt<boolean> }
+  | { op: 'damage'; amount: Amount; target: TargetSel; hits?: Opt<Amount>; pierceBlock?: Opt<boolean>; lifesteal?: Opt<number> }
   | { op: 'loseHp'; amount: Amount; target: TargetSel }
   | { op: 'gainBlock'; amount: Amount; target: TargetSel }
   | { op: 'removeBlock'; amount: Amount | 'all'; target: TargetSel }
@@ -96,7 +98,7 @@ const PoolRefSchema = z.union([IdSchema, z.object({ pool: IdSchema })]);
 
 export const EffectOpSchema: z.ZodType<EffectOp> = z.lazy(() =>
   z.discriminatedUnion('op', [
-    z.object({ op: z.literal('damage'), amount: AmountSchema, target: TargetSelSchema, hits: AmountSchema.optional(), pierceBlock: z.boolean().optional() }),
+    z.object({ op: z.literal('damage'), amount: AmountSchema, target: TargetSelSchema, hits: AmountSchema.optional(), pierceBlock: z.boolean().optional(), lifesteal: z.number().min(0).max(100).optional() }),
     z.object({ op: z.literal('loseHp'), amount: AmountSchema, target: TargetSelSchema }),
     z.object({ op: z.literal('gainBlock'), amount: AmountSchema, target: TargetSelSchema }),
     z.object({ op: z.literal('removeBlock'), amount: z.union([AmountSchema, z.literal('all')]), target: TargetSelSchema }),
@@ -153,6 +155,14 @@ export const StatusDefSchema = z.looseObject({
   }).optional(),
   /** Monsters with this status skip their action (stun). */
   skipTurn: z.boolean().optional(),
+  /** Evade: an incoming attack hit is negated and 1 stack is used up. */
+  dodge: z.boolean().optional(),
+  /** Counter: after taking an attack hit, deal this much damage back to the attacker. */
+  retaliate: z.union([z.literal('stacks'), z.number().int().min(0)]).optional(),
+  /** Removed after the holder takes an attack hit (e.g. a mark that boosts one hit). */
+  consumeOnHit: z.boolean().optional(),
+  /** The holder heals this % of the HP its attacks remove. */
+  lifesteal: z.number().min(0).max(100).optional(),
 });
 export type StatusDef = z.infer<typeof StatusDefSchema>;
 
@@ -177,8 +187,12 @@ export type CardTypeDef = z.infer<typeof CardTypeDefSchema>;
 export const CARD_TARGETS = ['none', 'self', 'singleEnemy', 'allEnemies', 'randomEnemy'] as const;
 export const CardCostSchema = z.union([z.number().int().min(0).max(10), z.literal('X'), z.literal('unplayable')]);
 
+/** Extra costs paid from player attributes, e.g. 1 Ammo for a gun card. */
+const ExtraCostSchema = z.object({ attribute: IdSchema, amount: z.number().int().min(1).max(99) });
+
 const CardPatchSchema = z.object({
   name: z.string().optional(), cost: CardCostSchema.optional(), target: z.enum(CARD_TARGETS).optional(),
+  extraCosts: z.array(ExtraCostSchema).optional(), onTurnEndInHand: z.array(EffectOpSchema).optional(),
   effects: z.array(EffectOpSchema).optional(), keywords: z.array(z.string()).optional(), description: z.string().optional(),
 });
 export const CardDefSchema = z.looseObject({
@@ -190,6 +204,9 @@ export const CardDefSchema = z.looseObject({
   target: z.enum(CARD_TARGETS).default('none'),
   effects: Effects,
   keywords: z.array(z.string()).default([]),
+  extraCosts: z.array(ExtraCostSchema).default([]),
+  /** Runs if the card is still in hand when the player ends the turn (curses). */
+  onTurnEndInHand: z.array(EffectOpSchema).default([]),
   description: z.string().optional(),
   art: z.string().optional(),
   template: z.string().optional(),
@@ -318,6 +335,9 @@ export const CharacterDefSchema = z.looseObject({
   startingDeck: z.array(IdSchema).min(1),
   startingRelics: z.array(IdSchema).default([]),
   cardPool: IdSchema,
+  /** Attributes shown on this character's HUD (e.g. ammo). */
+  showAttributes: z.array(IdSchema).default([]),
+  description: z.string().default(''),
 });
 export type CharacterDef = z.infer<typeof CharacterDefSchema>;
 

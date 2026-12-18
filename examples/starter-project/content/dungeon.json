@@ -58,21 +58,27 @@
           "e_slimes",
           "e_bats",
           "e_beetle",
-          "e_toad"
+          "e_toad",
+          "e_wisps"
         ],
         "normal": [
           "n_bandit",
           "n_beetle_bat",
           "n_toads",
-          "n_bats3"
+          "n_bats3",
+          "n_crab",
+          "n_cutthroat",
+          "n_parrots"
         ],
         "hard": [
           "h_bandits",
-          "h_beetles"
+          "h_beetles",
+          "h_pirates"
         ],
         "elite": [
           "el_guardian",
-          "el_tiger"
+          "el_tiger",
+          "el_captain"
         ],
         "boss": [
           "b_warden"
@@ -145,13 +151,16 @@
         "normal": [
           "a2_spiders",
           "a2_golem",
-          "a2_shaman"
+          "a2_shaman",
+          "a2_crabs",
+          "n_cutthroat"
         ],
         "hard": [
           "a2_mix"
         ],
         "elite": [
-          "a2_el_lurker"
+          "a2_el_lurker",
+          "a2_el_sentinel"
         ],
         "boss": [
           "a2_b_wyrm"

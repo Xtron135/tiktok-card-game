@@ -18,15 +18,20 @@ export type CardView = {
   playable: boolean;
   /** Monster uids this card may target (singleEnemy only). */
   targets: number[];
+  /** Extra costs from attributes, e.g. [{ name: 'Ammo', amount: 1 }]. */
+  extraCosts: { attribute: string; name: string; amount: number }[];
+  /** Built art URL (/media/...) or null (placeholder look). */
+  art: string | null;
 };
 export type IntentKind = 'attack' | 'defend' | 'buff' | 'debuff' | 'attackDefend' | 'attackDebuff' | 'special' | 'unknown';
 export type IntentView = { id: string; display: string; text: string; kind: IntentKind; damage: number | null; hits: number };
 export type MonsterView = {
   uid: number; id: string; name: string; category: string; alive: boolean;
   hp: number; maxHp: number; block: number; statuses: StatusView[]; intent: IntentView | null; phase: number;
+  art: string | null;
 };
 export type PotionView = { slot: number; id: string; name: string; text: string; target: string; usable: boolean; targets: number[] };
-export type ItemView = { id: string; name: string; text: string; rarity: string };
+export type ItemView = { id: string; name: string; text: string; rarity: string; icon?: string | null };
 export type MapNodeView = { id: string; row: number; col: number; room: string; next: string[]; state: 'visited' | 'current' | 'available' | 'locked' };
 
 export type GameView = {
@@ -35,6 +40,9 @@ export type GameView = {
   player: {
     name: string; hp: number; maxHp: number; block: number; energy: number; maxEnergy: number; gold: number;
     statuses: StatusView[]; relics: ItemView[]; potions: (PotionView | null)[]; deckSize: number;
+    characterId: string;
+    art: string | null;
+    attributes: { id: string; name: string; value: number; max: number | null }[];
   };
   combat: null | {
     turn: number; side: 'player' | 'monster' | 'over'; monsters: MonsterView[]; hand: CardView[];
@@ -66,6 +74,9 @@ export function statusViews(content: Content, st: StatusMap): StatusView[] {
   });
 }
 
+/** Only built media URLs reach the client (a source project has asset ids there, which the browser can't load). */
+export const mediaUrl = (v: unknown): string | null => (typeof v === 'string' && /^\/media\/[A-Za-z0-9_.-]+$/.test(v) ? v : null);
+
 export function cardView(content: Content, inst: CardInstance | { uid?: number; id: string; level: number }, extra?: Partial<Pick<CardView, 'playable' | 'targets'>>): CardView {
   const d = cardDef(content, inst);
   const name = inst.level > 0 && !d.name.endsWith('+') ? `${d.name}+` : d.name;
@@ -77,12 +88,14 @@ export function cardView(content: Content, inst: CardInstance | { uid?: number; 
     target: d.target,
     playable: extra?.playable ?? false,
     targets: extra?.targets ?? [],
+    extraCosts: d.extraCosts.map((x) => ({ attribute: x.attribute, name: content.attributes.get(x.attribute)?.name ?? x.attribute, amount: x.amount })),
+    art: mediaUrl(d.art),
   };
 }
 
 function item(content: Content, kind: 'relic' | 'potion' | 'card', id: string): ItemView {
-  if (kind === 'relic') { const d = content.relics.get(id); return { id, name: d?.name ?? id, text: d?.description ?? '', rarity: d?.rarity ?? 'common' }; }
-  if (kind === 'potion') { const d = content.potions.get(id); return { id, name: d?.name ?? id, text: d?.description || (d ? describeEffects(content, d.effects) : ''), rarity: d?.rarity ?? 'common' }; }
+  if (kind === 'relic') { const d = content.relics.get(id); return { id, name: d?.name ?? id, text: d?.description ?? '', rarity: d?.rarity ?? 'common', icon: mediaUrl(d?.icon) }; }
+  if (kind === 'potion') { const d = content.potions.get(id); return { id, name: d?.name ?? id, text: d?.description || (d ? describeEffects(content, d.effects) : ''), rarity: d?.rarity ?? 'common', icon: mediaUrl(d?.icon) }; }
   const d = content.cards.get(id);
   return { id, name: d?.name ?? id, text: d ? d.description ?? describeEffects(content, d.effects) : '', rarity: d?.rarity ?? 'common' };
 }
@@ -137,8 +150,8 @@ export function buildGameView(content: Content, s: RunState): GameView {
         const it = def?.intents.find((i) => i.id === m.intent);
         return {
           uid: m.uid, id: m.id, name: def?.name ?? m.id, category: def?.category ?? 'normal', alive: m.alive,
-          hp: m.hp, maxHp: m.maxHp, block: m.block, statuses: statusViews(content, m.statuses), phase: m.phase,
-          intent: it && m.alive ? { id: it.id, display: it.display, text: describeEffects(content, it.effects), ...intentSummary(it.effects) } : null,
+          hp: m.hp, maxHp: m.maxHp, block: m.block, statuses: statusViews(content, m.statuses), phase: m.phase, art: mediaUrl(def?.art),
+          intent: it && m.alive ? { id: it.id, display: it.display, text: describeEffects(content, it.effects, { monster: true }), ...intentSummary(it.effects) } : null,
         };
       }),
       hand: c.hand.map((h) => cardView(content, h, { playable: inCombat && playable.has(h.uid), targets: playableTargets.get(h.uid) ?? [] })),
@@ -200,6 +213,12 @@ export function buildGameView(content: Content, s: RunState): GameView {
       name: content.characters.get(p.characterId)?.name ?? p.characterId,
       hp: p.hp, maxHp: p.maxHp, block: p.block, energy: p.energy, maxEnergy: p.maxEnergy, gold: p.gold,
       statuses: statusViews(content, p.statuses), relics: p.relics.map((id) => item(content, 'relic', id)), potions, deckSize: p.deck.length,
+      characterId: p.characterId,
+      art: mediaUrl(content.characters.get(p.characterId)?.art),
+      attributes: (content.characters.get(p.characterId)?.showAttributes ?? []).map((id) => {
+        const d = content.attributes.get(id);
+        return { id, name: d?.name ?? id, value: p.attributes[id] ?? d?.initial ?? 0, max: d?.max ?? null };
+      }),
     },
     combat, map, reward, shop, event,
     rest: s.rest && s.phase === 'rest' ? { done: s.rest.done, canHeal: has((x) => x.type === 'rest' && x.action === 'heal'), canUpgrade: has((x) => x.type === 'rest' && x.action === 'upgrade') } : null,
@@ -264,7 +283,8 @@ function who(content: Content, s: RunState, ref: 'player' | number | null): stri
 export function describeEvent(content: Content, s: RunState, e: EngineEvent): { kind: LogKind; text: string } | null {
   switch (e.type) {
     case 'cardPlayed': return { kind: 'game', text: `Played ${content.cards.get(e.id)?.name ?? e.id}${e.target !== null ? ` on ${who(content, s, e.target)}` : ''}` };
-    case 'damage': return e.amount + e.blocked > 0 ? { kind: 'damage', text: `${who(content, s, e.target)} ${e.target === 'player' ? 'take' : 'takes'} ${e.hpLost} damage${e.blocked ? ` (${e.blocked} blocked)` : ''}${e.external ? ' [gift]' : ''}` } : null;
+    case 'damage': if (e.dodged) return { kind: 'damage', text: `${who(content, s, e.target)} dodged the attack!` };
+      return e.amount + e.blocked > 0 ? { kind: 'damage', text: `${who(content, s, e.target)} ${e.target === 'player' ? 'take' : 'takes'} ${e.hpLost} damage${e.blocked ? ` (${e.blocked} blocked)` : ''}${e.external ? ' [gift]' : ''}` } : null;
     case 'healed': return e.amount > 0 ? { kind: 'game', text: `${who(content, s, e.target)} healed ${e.amount}` } : null;
     case 'monsterDied': return { kind: 'game', text: `${content.monsters.get(e.id)?.name ?? e.id} died` };
     case 'monsterTurnSkipped': return { kind: 'super', text: 'Monster turn SKIPPED' };

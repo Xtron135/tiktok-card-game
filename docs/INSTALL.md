@@ -14,7 +14,8 @@ Platform: **Windows 10/11 only** (the stream runs through TikTok LIVE Studio on 
 | Play the engine in text mode | `run.bat play` (or menu 9) |
 | Balance simulation (bot, 200 runs) | `run.bat sim` (or menu 10) |
 | Gift Lab: play + simulated TikTok gifts | `run.bat giftlab` (or menu 11) |
-| **Play in the browser (game view, mouse)** | `run.bat game` (or menu 12), opens http://127.0.0.1:7420/game.html |
+| **Play in the browser + Control Panel** | `run.bat game` (or menu 12), opens http://127.0.0.1:7420/control.html and /game.html. TikTok connect, Super Attack, gift simulator, overlays and leaderboard: see [LIVE.md](./LIVE.md) |
+| **Studio: projects, art, Build for Live** | `run.bat studio` (or menu 13), opens http://127.0.0.1:7430/studio.html. See [STUDIO.md](./STUDIO.md) |
 | Uninstall | double-click **`uninstall.bat`** |
 
 ## What the run script does
@@ -43,7 +44,7 @@ When the real app arrives (Phase 1+), the same scripts will start it; project fi
 
 `uninstall.bat` asks:
 
-1. **Uninstall, keep my data** (recommended): removes `.runtime/`, all `node_modules/`, build output (`.build/`), logs, caches and local settings (incl. the saved TikTok username / Euler key). **Keeps** `projects/` (your games and their assets), `userdata/leaderboards/` (leaderboard CSV), `userdata/sessions/` (gift ledger CSV) and Phase 0 gift recordings.
+1. **Uninstall, keep my data** (recommended): removes `.runtime/`, all `node_modules/`, build output (`.build/`), logs, caches and local settings (incl. the saved TikTok username / Euler key). **Keeps** `projects/` (your games and their assets), `userdata/leaderboards/` (leaderboard CSV), `userdata/sessions/` (gift ledger CSV), `userdata/settings/`, `userdata/trash/` (projects deleted in Studio) and Phase 0 gift recordings.
 2. **Clean delete**: also deletes those data folders. You must type `DELETE` to confirm. No Recycle Bin.
 0. Cancel.
 

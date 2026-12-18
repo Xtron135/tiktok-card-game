@@ -49,7 +49,7 @@
 <div class="combat">
   <div class="field">
     <div class="player">
-      <div class="figure hero">{g.player.name}</div>
+      <div class="figure hero" class:pic={!!g.player.art}>{#if g.player.art}<img src={g.player.art} alt={g.player.name} draggable="false" />{:else}{g.player.name}{/if}</div>
       <HpBar hp={g.player.hp} maxHp={g.player.maxHp} block={g.player.block} />
       <Statuses list={g.player.statuses} />
       {#if c.nextPlayerAttack}
@@ -68,7 +68,7 @@
               <div class="itext">{m.intent.text}</div>
             {/if}
           </div>
-          <div class="figure">{m.name}</div>
+          <div class="figure" class:pic={!!m.art}>{#if m.art}<img src={m.art} alt={m.name} draggable="false" />{:else}{m.name}{/if}</div>
           <HpBar hp={m.hp} maxHp={m.maxHp} block={m.block} width={220} />
           <Statuses list={m.statuses} />
         </button>
@@ -77,6 +77,7 @@
   </div>
 
   {#if c.skipMonsterTurns > 0}<div class="banner">Monsters skip their next turn ×{c.skipMonsterTurns}</div>{/if}
+  {#if conn.superAttack?.armed && c.side === 'player'}<div class="superbar">⚡ SUPER ATTACK READY! Your next attack fires {conn.superAttack.count} gift action{conn.superAttack.count === 1 ? '' : 's'} and ALL monsters skip their turn</div>{/if}
   {#if targeting}<div class="hint">Pick a target (right-click / Esc to cancel)</div>{/if}
 
   <div class="bottom">
@@ -110,6 +111,8 @@
   .monsters { display: flex; gap: 40px; align-items: flex-end; }
   .monster { background: none; border: 3px solid transparent; border-radius: 18px; padding: 10px; }
   .monster:disabled { opacity: 1; cursor: default; }
+  .figure.pic { background: transparent; border-color: transparent; overflow: hidden; }
+  .figure.pic img { width: 100%; height: 100%; object-fit: contain; }
   .monster.boss .figure { width: 300px; height: 300px; border-color: #a33; background: #2a1717; }
   .monster.elite .figure { border-color: #c98a2b; }
   .monster.target { border-color: #ffd75e; cursor: crosshair; }
@@ -130,4 +133,5 @@
   .slot { position: relative; margin: 0 -10px; }
   .key { position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #667; }
   .end { font-size: 22px; padding: 16px 30px; }
+  .superbar { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); padding: 10px 26px; border-radius: 12px; background: #4a2a00ee; border: 2px solid #ffb648; color: #ffd27a; font-size: 22px; font-weight: 700; box-shadow: 0 0 24px #ffb64866; z-index: 5; white-space: nowrap; }
 </style>

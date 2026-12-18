@@ -151,6 +151,8 @@ function checkReferences(c: Content, issues: ValidationIssue[]): void {
     need(`cards.${card.id}.type`, c.cardTypes, card.type, 'card type');
     effects(`cards.${card.id}.effects`, card.effects);
     card.upgrade?.patches.forEach((pa, i) => effects(`cards.${card.id}.upgrade.patches[${i}].effects`, pa.effects));
+    effects(`cards.${card.id}.onTurnEndInHand`, card.onTurnEndInHand);
+    card.extraCosts.forEach((x) => need(`cards.${card.id}.extraCosts`, c.attributes, x.attribute, 'attribute'));
   }
   for (const s of c.statuses.values()) for (const [h, list] of Object.entries(s.hooks ?? {})) effects(`statuses.${s.id}.hooks.${h}`, list);
   for (const m of c.monsters.values()) {
@@ -175,6 +177,7 @@ function checkReferences(c: Content, issues: ValidationIssue[]): void {
   for (const ch of c.characters.values()) {
     ch.startingDeck.forEach((id) => need(`characters.${ch.id}.startingDeck`, c.cards, id, 'card'));
     ch.startingRelics.forEach((id) => need(`characters.${ch.id}.startingRelics`, c.relics, id, 'relic'));
+    ch.showAttributes.forEach((id) => need(`characters.${ch.id}.showAttributes`, c.attributes, id, 'attribute'));
     if (poolMembers(c.cards, ch.cardPool).length === 0) issues.push({ path: `characters.${ch.id}.cardPool`, message: `Card pool '${ch.cardPool}' is empty` });
   }
   if (c.characters.size === 0) issues.push({ path: 'characters', message: 'At least one character is required' });

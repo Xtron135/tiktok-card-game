@@ -24,7 +24,38 @@
       "startingRelics": [
         "pendekar_sash"
       ],
-      "cardPool": "pendekar"
+      "cardPool": "pendekar",
+      "description": "Silat fighter. Steady melee, poison and bleed, combos and counters."
+    },
+    {
+      "id": "lanun",
+      "name": "Lanun",
+      "description": "Sea raider. Cutlass up close, flintlocks with limited Ammo (3), reloads each turn.",
+      "maxHp": 74,
+      "gold": 99,
+      "energy": 3,
+      "handSize": 5,
+      "potionSlots": 3,
+      "startingDeck": [
+        "cutlass_slash",
+        "cutlass_slash",
+        "cutlass_slash",
+        "cutlass_slash",
+        "deck_guard",
+        "deck_guard",
+        "deck_guard",
+        "deck_guard",
+        "flintlock_shot",
+        "flintlock_shot",
+        "reload"
+      ],
+      "startingRelics": [
+        "powder_horn"
+      ],
+      "cardPool": "lanun",
+      "showAttributes": [
+        "ammo"
+      ]
     }
   ]
 }

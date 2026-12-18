@@ -1,0 +1,42 @@
+/**
+ * Which project the Live Runtime plays (Phase 6). Order: --project argument, else the project marked
+ * "Use for LIVE" in Studio (userdata/settings/live.json), else the bundled starter project.
+ * If the project has a build (.build/latest.json), the runtime loads that read-only snapshot (with art);
+ * otherwise it falls back to the source files (no art) and says so.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+export type LiveProject = { sourceDir: string; contentDir: string; buildId: string | null; mediaDir: string | null; note: string | null };
+
+export function liveSettingsFile(userdata: string): string { return join(userdata, 'settings', 'live.json'); }
+
+export function readLiveSetting(userdata: string): string | null {
+  try {
+    const v = JSON.parse(readFileSync(liveSettingsFile(userdata), 'utf8')) as { project?: unknown };
+    return typeof v.project === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(v.project) ? v.project : null;
+  } catch { return null; }
+}
+
+export function resolveLiveProject(o: { appRoot: string; userdata: string; projectArg?: string | undefined }): LiveProject {
+  let src: string;
+  let note: string | null = null;
+  if (o.projectArg) src = resolve(o.appRoot, o.projectArg);
+  else {
+    const id = readLiveSetting(o.userdata);
+    const dir = id ? join(o.appRoot, 'projects', id) : null;
+    if (dir && existsSync(join(dir, 'project.json'))) src = dir;
+    else {
+      if (id) note = `Project "${id}" (chosen in Studio) not found, using the starter project.`;
+      src = join(o.appRoot, 'examples', 'starter-project');
+    }
+  }
+  try {
+    const latest = JSON.parse(readFileSync(join(src, '.build', 'latest.json'), 'utf8')) as { buildId?: unknown };
+    const id = typeof latest.buildId === 'string' && /^\d{8}-\d{6}-[0-9a-f]{6}$/.test(latest.buildId) ? latest.buildId : null;
+    const dir = id ? join(src, '.build', id) : null;
+    if (id && dir && existsSync(join(dir, 'manifest.json'))) return { sourceDir: src, contentDir: dir, buildId: id, mediaDir: join(dir, 'media'), note };
+  } catch { /* no build */ }
+  const isStarter = src === join(o.appRoot, 'examples', 'starter-project');
+  return { sourceDir: src, contentDir: src, buildId: null, mediaDir: null, note: note ?? (isStarter ? null : 'No build yet: playing the source files without art. Press "Build for Live" in Studio.') };
+}

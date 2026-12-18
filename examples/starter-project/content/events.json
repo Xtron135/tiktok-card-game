@@ -73,7 +73,7 @@
                 {
                   "op": "addCard",
                   "card": {
-                    "pool": "pendekar_rare"
+                    "pool": "any_rare"
                   },
                   "to": "deck"
                 }

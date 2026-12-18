@@ -51,7 +51,7 @@ function runOne(ctx: Ctx, e: EffectOp, scope: EffectScope, attackMod: AttackMod 
       const base = amt(e.amount);
       for (let i = 0; i < hits; i++) {
         for (const t of resolveTargets(ctx, e.target, scope)) {
-          dealDamage(ctx, scope.source, t, base, { pierce: e.pierceBlock ?? false, attackMod });
+          dealDamage(ctx, scope.source, t, base, { pierce: e.pierceBlock ?? false, attackMod, lifesteal: e.lifesteal ?? 0 });
         }
       }
       return;
@@ -256,13 +256,23 @@ function applyMods(ctx: Ctx, ent: Combatant, value: number, which: 'outgoingDama
 
 export function dealDamage(
   ctx: Ctx, source: EffectSource, target: EntityRef, base: number,
-  opts: { pierce: boolean; attackMod: AttackMod | null },
+  opts: { pierce: boolean; attackMod: AttackMod | null; lifesteal?: number | undefined },
 ): number {
   const tgt = entity(ctx, target);
   if (!tgt) return 0;
   const attackerRef = source.kind === 'external' || source.kind === 'relic' || source.kind === 'potion' || source.kind === 'event' ? null : selfRef(source);
   const attacker = attackerRef === null ? undefined : entity(ctx, attackerRef);
   const external = source.kind === 'external';
+  // an "attack hit" = damage from a combatant's card/intent (not statuses, relics, potions or gifts)
+  const isAttackHit = attacker !== undefined && attackerRef !== target && source.kind !== 'status';
+  if (isAttackHit) {
+    const dodge = Object.entries(tgt.statuses).find(([id, n]) => n > 0 && statusDef(ctx, id)?.dodge);
+    if (dodge) {
+      setStatus(ctx, target, tgt, dodge[0], dodge[1] - 1);
+      emit(ctx, { type: 'damage', source: attackerRef, target, amount: 0, blocked: 0, hpLost: 0, external, dodged: true });
+      return 0;
+    }
+  }
   let dmg = base;
   if (attacker && source.kind !== 'status') dmg = applyMods(ctx, attacker, dmg, 'outgoingDamage');
   if (opts.attackMod) dmg = (dmg + opts.attackMod.add) * opts.attackMod.multiply;
@@ -283,8 +293,32 @@ export function dealDamage(
   emit(ctx, { type: 'damage', source: attackerRef, target, amount: dmg, blocked, hpLost, external });
   if (target === 'player') ctx.s.stats.damageTaken += hpLost;
   else ctx.s.stats.damageDealt += hpLost;
+  if (isAttackHit && attackerRef !== null) {
+    let steal = opts.lifesteal ?? 0;
+    for (const [id, n] of Object.entries(attacker.statuses)) if (n > 0) steal += statusDef(ctx, id)?.lifesteal ?? 0;
+    if (steal > 0 && hpLost > 0) heal(ctx, attackerRef, Math.floor((hpLost * Math.min(100, steal)) / 100));
+  }
   afterHpLoss(ctx, target, hpLost);
+  if (isAttackHit && attackerRef !== null && dmg > 0) afterAttackHit(ctx, target, attackerRef);
   return hpLost;
+}
+
+/** Counter (retaliate) and on-hit consumable statuses, after an attack hit landed (even if fully blocked). */
+function afterAttackHit(ctx: Ctx, target: EntityRef, attackerRef: EntityRef): void {
+  const tgt = entity(ctx, target);
+  if (!tgt || (target !== 'player' && !(tgt as MonsterState).alive)) return;
+  for (const [id, n] of Object.entries({ ...tgt.statuses })) {
+    const def = statusDef(ctx, id);
+    if (!def || n <= 0) continue;
+    if (def.retaliate !== undefined) {
+      const amount = def.retaliate === 'stacks' ? n : def.retaliate;
+      const att = entity(ctx, attackerRef);
+      if (amount > 0 && att && (attackerRef === 'player' || (att as MonsterState).alive)) {
+        dealDamage(ctx, { kind: 'status', owner: target, status: id }, attackerRef, amount, { pierce: false, attackMod: null });
+      }
+    }
+    if (def.consumeOnHit) setStatus(ctx, target, tgt, id, 0);
+  }
 }
 
 export function loseHp(ctx: Ctx, target: EntityRef, amount: number, source: EffectSource): void {

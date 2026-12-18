@@ -98,6 +98,36 @@
         }
       ],
       "combatOnly": true
+    },
+    {
+      "id": "smoke_vial",
+      "name": "Smoke Vial",
+      "description": "Gain 2 Evade.",
+      "target": "none",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "evade",
+          "stacks": 2,
+          "target": "player"
+        }
+      ],
+      "combatOnly": true
+    },
+    {
+      "id": "bleed_oil",
+      "name": "Bleeding Oil",
+      "description": "Apply 6 Bleed.",
+      "target": "singleEnemy",
+      "effects": [
+        {
+          "op": "applyStatus",
+          "status": "bleed",
+          "stacks": 6,
+          "target": "selectedEnemy"
+        }
+      ],
+      "combatOnly": true
     }
   ]
 }
