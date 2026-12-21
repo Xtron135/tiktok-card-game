@@ -8,10 +8,22 @@ import { join } from 'node:path';
 import { describeEffects, type Content } from '@tcg/mode-roguelike';
 import { orderedRules, type GiftRule, type RuleSet } from '@tcg/gift-pipeline';
 import { writeFileAtomic } from '@tcg/shared';
+import { giftIconRows, iconFor, type GiftIconData, type GiftIconRow } from './gift-icons.ts';
 
-export type RuleRow = { id: string; name: string; enabled: boolean; side: string; when: string; does: string; timing: string };
+/** `gifts`: the gifts this rule names, each with its icon (custom link, else TikTok's, else null) for overlays. */
+export type RuleRow = { id: string; name: string; enabled: boolean; side: string; when: string; does: string; timing: string; gifts: { name: string; icon: string | null }[] };
 export type GiftRoute = { gift: string; coins: number; rules: string[] };
-export type RulesView = { rules: RuleRow[]; routes: GiftRoute[]; otherGifts: string };
+export type RulesView = { rules: RuleRow[]; routes: GiftRoute[]; otherGifts: string; icons: { showOnOverlay: boolean; gifts: GiftIconRow[] } };
+
+/** Gift names a rule mentions (filter list + combo parts), in order, no duplicates. */
+export function ruleGiftNames(r: GiftRule): string[] {
+  const out: string[] = [];
+  const add = (n: string) => { if (!out.some((x) => x.toLowerCase() === n.toLowerCase())) out.push(n); };
+  const combo = r.aggregation.mode === 'combo' ? r.aggregation.combo : undefined;
+  if (combo) for (const u of combo.kind === 'multiset' ? combo.requires : combo.steps) add(u.gift);
+  if (r.filter.gifts !== 'any') for (const g of r.filter.gifts) add(g);
+  return out;
+}
 
 const secs = (ms: number) => `${Math.round(ms / 100) / 10} s`;
 const giftList = (r: GiftRule) => (r.filter.gifts === 'any' ? null : r.filter.gifts.join(' / '));
@@ -97,13 +109,18 @@ export function routeGift(rs: RuleSet, name: string, coins: number): string[] {
   return out;
 }
 
-export function buildRulesView(content: Content | null, rs: RuleSet, gifts: readonly { name: string; coinValue: number }[]): RulesView {
-  const rows = orderedRules(rs).map((r) => ({ id: r.id, name: r.name, enabled: r.enabled, side: r.side, when: describeWhen(r), does: describeDoes(content, r), timing: timingText(r) }));
+export function buildRulesView(content: Content | null, rs: RuleSet, gifts: readonly { name: string; coinValue: number }[], icons: GiftIconData = { version: 1, showOnOverlay: false, gifts: {} }): RulesView {
+  const rows = orderedRules(rs).map((r) => ({
+    id: r.id, name: r.name, enabled: r.enabled, side: r.side, when: describeWhen(r), does: describeDoes(content, r), timing: timingText(r),
+    gifts: ruleGiftNames(r).map((n) => ({ name: n, icon: iconFor(icons, n) })),
+  }));
+  const named = [...orderedRules(rs).flatMap(ruleGiftNames), ...gifts.map((g) => g.name)];
   const fb = orderedRules(rs).find((r) => r.enabled && r.filter.gifts === 'any' && r.claim === 'exclusive');
   return {
     rules: rows,
     routes: gifts.map((g) => ({ gift: g.name, coins: g.coinValue, rules: routeGift(rs, g.name, g.coinValue) })),
     otherGifts: fb ? fb.name : 'No rule: other gifts only count on the leaderboard',
+    icons: { showOnOverlay: icons.showOnOverlay, gifts: giftIconRows(icons, named) },
   };
 }
 

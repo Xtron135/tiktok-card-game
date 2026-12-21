@@ -42,27 +42,20 @@
   let keepNames = $state<Record<string, string>>({});
   let refSel = $state<RefPick | null>(null);
   let refStrength = $state(0.6);
-  // ComfyUI: "same character, new pose" (IP-Adapter + OpenPose) or "same picture" (img2img)
-  let refMode = $state<'character' | 'picture'>('character');
-  let likeness = $state(0.8);
+  // with a reference, a pose preset adds the pose in words (FLUX.2 klein / online models keep the character themselves)
   let pose = $state('');
-  let poseStrength = $state(0.85);
   let poses = $state<{ id: string; name: string; hint: string }[]>([]);
-  const charMode = $derived(s?.provider === 'comfyui' && !!s.localCharacter && refMode === 'character');
-  $effect(() => { if (refSel && s?.provider === 'comfyui' && s.localCharacter && !poses.length) untrack(() => void call<{ poses: typeof poses }>('GET', 'ai/poses').then((r) => (poses = r.poses)).catch(() => {})); });
-  async function getPack() {
-    if (!s || s.localFamily === 'flux') return;
-    const r = await act(call('POST', 'ai/local/pack', { pack: `character-${s.localFamily}` }));
-    if (r) toast.show('Downloading the Same character pack. Progress is in the Local AI box above.');
-  }
+  /** Your own ComfyUI with SD checkpoints: tags, weights, img2img slider. */
+  const ownComfy = $derived(s?.provider === 'comfyui' && !s.comfyui.managed);
+  const charMode = $derived(!!refSel && !ownComfy);
+  $effect(() => { if (charMode && !poses.length) untrack(() => void call<{ poses: typeof poses }>('GET', 'ai/poses').then((r) => (poses = r.poses)).catch(() => {})); });
   let gender = $state<'auto' | 'any' | 'male' | 'female'>('auto');
   let tags = $state(true);
-  const sdLocal = $derived(s?.provider === 'comfyui' && s.localFamily !== 'flux');
   // "Sent:" line: the server builds the real prompt (tags, gender words, pose words)
   let sent = $state<{ prompt: string; negative: string } | null>(null);
   let pvTimer: ReturnType<typeof setTimeout> | null = null;
   $effect(() => {
-    const body = { prompt: prompt.trim() || '…', category, shape, useStyle, gender, tags, ...(refSel ? { ref: refSel.ref, refMode: charMode ? 'character' : 'picture', pose: charMode ? pose : '' } : {}) };
+    const body = { prompt: prompt.trim() || '…', category, shape, useStyle, gender, tags, ...(refSel ? { ref: refSel.ref, pose: charMode ? pose : '' } : {}) };
     void s?.provider; void s?.comfyui.checkpoint; void style;
     if (pvTimer) clearTimeout(pvTimer);
     pvTimer = setTimeout(() => { void call<{ prompt: string; negative: string }>('POST', `projects/${project.id}/ai/preview`, body).then((r) => (sent = r)).catch(() => {}); }, 250);
@@ -149,7 +142,7 @@
     try {
       const sd = over.seed !== undefined ? over.seed : seed.trim() ? Number(seed) : undefined;
       const par = 'parent' in over ? over.parent : parent;
-      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), gender, tags, ...(refSel ? { ref: refSel.ref, refStrength, ...(s.provider === 'comfyui' ? { refMode: charMode ? 'character' : 'picture', likeness, pose: charMode ? pose : '', poseStrength } : {}) } : {}) };
+      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), gender, tags, ...(refSel ? { ref: refSel.ref, refStrength, pose: charMode ? pose : '' } : {}) };
       progress = s.provider === 'comfyui' ? 'ComfyUI is drawing… (first image after starting ComfyUI is slower)' : 'Making the image… (10–60 s)';
       if (s.provider === 'comfyui') {
         const t0 = Date.now();
@@ -247,7 +240,7 @@
           <label>Model (checkpoint)<select value={s.comfyui.checkpoint} onchange={(e) => patch({ comfyui: { checkpoint: (e.currentTarget as HTMLSelectElement).value } })}>
             <option value="">(first one found)</option>{#each checkpoints as c}<option value={c}>{c}</option>{/each}{#if s.comfyui.checkpoint && !checkpoints.includes(s.comfyui.checkpoint)}<option value={s.comfyui.checkpoint}>{s.comfyui.checkpoint}</option>{/if}
           </select></label>
-          <label>Size<select value={String(s.comfyui.base)} onchange={(e) => patch({ comfyui: { base: Number((e.currentTarget as HTMLSelectElement).value) } })}><option value="512">512 (SD 1.5)</option><option value="768">768</option><option value="1024">1024 (SDXL/Flux)</option></select></label>
+          <label>Size<select value={String(s.comfyui.base)} onchange={(e) => patch({ comfyui: { base: Number((e.currentTarget as HTMLSelectElement).value) } })}><option value="512">512 (SD 1.5)</option><option value="768">768</option><option value="1024">1024 (SDXL)</option></select></label>
           <label>Steps<input type="number" min="1" max="150" value={s.comfyui.steps} onchange={(e) => patch({ comfyui: { steps: Number((e.currentTarget as HTMLInputElement).value) } })} /></label>
           <label>CFG<input type="number" min="1" max="30" step="0.5" value={s.comfyui.cfg} onchange={(e) => patch({ comfyui: { cfg: Number((e.currentTarget as HTMLInputElement).value) } })} /></label>
         </div>
@@ -294,37 +287,22 @@
           <div>
             <b>🎯 Reference: {refSel.label}</b>
             <p class="small">New images keep <b>this character / design</b>. In "What to draw", describe only what changes, e.g. <i>same character kneeling and casting a spell</i> or <i>close-up portrait, angry face</i>.</p>
-            {#if s.provider === 'comfyui'}
-              {#if s.localCharacter}
-                <div class="modes">
-                  <label class="inline"><input type="radio" bind:group={refMode} value="character" /> 🧍 <b>Same character, new pose</b></label>
-                  <label class="inline"><input type="radio" bind:group={refMode} value="picture" /> 🖼 Same picture, small changes</label>
-                </div>
-              {/if}
-              {#if charMode}
-                <label class="inline">How alike <input type="range" min="0.4" max="1.2" step="0.05" bind:value={likeness} /> {Math.round(likeness * 100)}% <span class="small muted">(higher = closer copy of the look, but the pose and your words matter less)</span></label>
-                <div class="poses">
-                  <button class="pose" class:on={pose === ''} onclick={() => (pose = '')}><span class="nopose">✍</span><small>From my words</small></button>
-                  {#each poses as p (p.id)}
-                    <button class="pose" class:on={pose === p.id} title={p.hint} onclick={() => (pose = p.id)}><img src="/api/ai/poses/{p.id}.png?shape={shape}&w=96" alt="" /><small>{p.name}</small></button>
-                  {/each}
-                </div>
-                {#if !s.localPose}<p class="small muted">Quality (SDXL) models: the pose is added as words only (there is no pose skeleton model small enough for 4 GB).</p>{/if}
-                {#if pose && s.localPose}<label class="inline">Follow the pose <input type="range" min="0.4" max="1.2" step="0.05" bind:value={poseStrength} /> {Math.round(poseStrength * 100)}%</label>{/if}
-                <p class="small muted">IP-Adapter copies the character's look (face, hair, outfit, colours) and the pose skeleton sets the body. Describe the action in "What to draw" too, e.g. <i>blocking with the sword, sinister smile</i>. Try 2-4 images: small details (weapon, emblem) can still change.</p>
+            {#if charMode}
+              <div class="poses">
+                <button class="pose" class:on={pose === ''} onclick={() => (pose = '')}><span class="nopose">✍</span><small>From my words</small></button>
+                {#each poses as p (p.id)}
+                  <button class="pose" class:on={pose === p.id} title={p.hint} onclick={() => (pose = p.id)}><img src="/api/ai/poses/{p.id}.png?shape={shape}&w=96" alt="" /><small>{p.name}</small></button>
+                {/each}
+              </div>
+              {#if s.provider === 'comfyui'}
+                <p class="small muted">FLUX.2 klein looks at the reference and keeps the character (face, hair, outfit, colours). A pose button adds the pose in words; say the action too, e.g. <i>blocking with the sword, sinister smile</i>. Try 2-4 images: small details (weapon, emblem) can still change.</p>
+                {#if !s.localReady}<p class="small bad">FLUX.2 klein 9B is not fully downloaded yet (Local AI above).</p>{/if}
               {:else}
-                <label class="inline">How much may change <input type="range" min="0.3" max="0.95" step="0.05" bind:value={refStrength} /> {Math.round(refStrength * 100)}%</label>
-                <p class="small muted">Low = small tweaks (same pose), high = new pose but less alike. This copies the picture, not the character.</p>
-                {#if !s.localCharacter}
-                  {#if s.comfyui.managed && s.localFamily === 'flux'}
-                    <p class="small muted">"Same character" does not work with FLUX. Pick a Fast or Quality model in Local AI.</p>
-                  {:else if s.comfyui.managed}
-                    <div class="row"><button class="primary small-btn" onclick={getPack}>⬇ Get the Same character pack ({s.localFamily === 'sdxl' ? 'SDXL' : 'SD 1.5'})</button><span class="small muted">Adds <b>Same character, new pose</b>: keeps the look of this character and puts it in a pose you pick (attack, block, cast, kneel…).</span></div>
-                  {:else}<p class="small muted">Tip: install <b>Local AI</b> above to get "Same character, new pose".</p>{/if}
-                {/if}
+                <p class="small muted">Works best with models made for this: <b>{s.provider === 'puter' ? 'gemini-3.1-flash-image' : 'google/gemini-2.5-flash-image'}</b> (Nano Banana) or GPT Image. Some models ignore the reference.</p>
               {/if}
             {:else}
-              <p class="small muted">Works best with models made for this: <b>{s.provider === 'puter' ? 'gemini-3.1-flash-image' : 'google/gemini-2.5-flash-image'}</b> (Nano Banana) or GPT Image. Some models ignore the reference.</p>
+              <label class="inline">How much may change <input type="range" min="0.3" max="0.95" step="0.05" bind:value={refStrength} /> {Math.round(refStrength * 100)}%</label>
+              <p class="small muted">Your own ComfyUI (img2img): low = small tweaks (same pose), high = new pose but less alike. This copies the picture, not the character. The Studio's Local AI (FLUX.2 klein) keeps the character instead.</p>
             {/if}
             <button class="small-btn" onclick={() => (refSel = null)}>✕ Remove reference</button>
           </div>
@@ -339,7 +317,7 @@
         <label>Seed<input placeholder="random" bind:value={seed} size="10" /></label>
         <label>Gender<select bind:value={gender}><option value="auto">auto (from your words)</option><option value="male">male</option><option value="female">female</option><option value="any">any / not a person</option></select></label>
         <label class="inline"><input type="checkbox" bind:checked={useStyle} /> Use project style</label>
-        {#if sdLocal}<label class="inline" title="SD models understand short tags better than long sentences"><input type="checkbox" bind:checked={tags} /> Short tags (SD)</label>{/if}
+        {#if ownComfy}<label class="inline" title="SD models understand short tags better than long sentences"><input type="checkbox" bind:checked={tags} /> Short tags (SD)</label>{/if}
         {#if s.provider === 'openrouter'}<label class="inline"><input type="checkbox" bind:checked={transparent} /> Transparent background</label>{/if}
       </div>
       <p class="small muted full">Sent: <i>{sent?.prompt ?? '…'}</i>{sent?.negative ? ` · avoid: ${sent.negative}` : ''}</p>
@@ -370,7 +348,7 @@
           <div class="meta">
             <b>{j.prompt}</b>
             <small>{when(j.at)} · {j.provider} · {j.model} · seed {j.seed} · {j.category} · {j.shape}{j.ms ? ` · ${Math.round(j.ms / 1000)}s` : ''}{j.parent ? ` · more like ${j.parent}` : ''}</small>
-            {#if j.ref}<small class="refline"><img src="/api/ai/jobs/{j.id}/ref" alt="" /> 🎯 from {j.ref.from}{j.provider === 'comfyui' ? (j.ref.mode === 'character' ? ` · same character ${Math.round((j.ref.likeness ?? 0) * 100)}%${j.ref.pose ? ` · pose ${j.ref.pose}` : ''}` : ` · change ${Math.round(j.ref.strength * 100)}%`) : ''}</small>{/if}
+            {#if j.ref}<small class="refline"><img src="/api/ai/jobs/{j.id}/ref" alt="" /> 🎯 from {j.ref.from}{j.ref.mode === 'picture' ? ` · change ${Math.round((j.ref.strength ?? 0) * 100)}%` : j.ref.mode === 'character' ? ` · same character${j.ref.pose ? ` · pose ${j.ref.pose}` : ''}` : ''}</small>{/if}
             {#if j.status === 'error'}<small class="bad">⚠ {j.error}</small>{:else if j.status === 'waiting'}<small class="muted">not finished</small>{/if}
             <div class="row"><button class="small-btn" onclick={() => reuse(j)}>Use again</button>{#if s.enabled}<button class="small-btn" disabled={busy || !ready} onclick={() => more(j)}>More like this</button>{/if}</div>
           </div>

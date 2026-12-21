@@ -9,7 +9,7 @@ Make card, monster, hero, background and icon art from a short description, insi
 |---|---|---|---|
 | **Puter** (recommended to start) | Press **Sign in with Puter**. A Puter window opens: make a free account or log in with Google. **No API key.** | A free monthly allowance per account, then you top up in Puter ("user pays"). | Runs in the Studio page via Puter.js (`js.puter.com`). Many models: `gpt-image-2.6-flare` (default, quality *low* = cheapest), `gemini-3.1-flash-image`, Flux 2, Grok Imagine, SD 3.5. You can type any model id Puter offers. |
 | **OpenRouter** | Press **Login with OpenRouter**, log in, then press Authorize. OpenRouter sends the Studio a key itself (OAuth PKCE), so you never copy it. | Pay per image from your OpenRouter credits (about $0.006 to $0.20 per image, depending on model and quality). No free image models. | The key is saved **DPAPI-encrypted** in `userdata/settings/ai.json` (only your Windows account on this PC can read it). It is never sent to the page and never put in a project. **Log out** forgets it. "Load model list" shows every image model. Supports a transparent background. |
-| **Local AI (ComfyUI)** | Press **⬇ Install local AI** once (see below). Or use a ComfyUI you run yourself: type its address and press **Test**. | Free. No account, no limits, nothing leaves the PC. | Needs an NVIDIA GPU (4 GB+ is enough for SD 1.5 models). The Studio starts and stops it for you. Built-in workflow: txt2img / img2img, plus Fast mode (LCM). Under *Advanced* (own ComfyUI only) you can paste your own workflow ("Export (API)") with the placeholders `{{prompt}} {{negative}} {{seed}} {{width}} {{height}}`. |
+| **Local AI (ComfyUI)** | Press **⬇ Install local AI** once (see below). Or use a ComfyUI you run yourself: type its address and press **Test**. | Free. No account, no limits, nothing leaves the PC. | Needs an NVIDIA GPU (4 GB VRAM + 16 GB RAM is enough). The Studio's Local AI draws with **FLUX.2 klein 9B** (text-to-image and same character from a reference) and starts/stops ComfyUI for you. A ComfyUI you run yourself gets a simple SD checkpoint workflow (txt2img / img2img). Under *Advanced* (own ComfyUI only) you can paste your own workflow ("Export (API)") with the placeholders `{{prompt}} {{negative}} {{seed}} {{width}} {{height}}`. |
 
 Claude cannot make images. ChatGPT and Gemini subscriptions cannot be linked by logging in from other apps; they only offer API keys. That is why the Studio uses Puter and OpenRouter.
 
@@ -20,43 +20,31 @@ In **AI art**, pick **Local AI (ComfyUI)** and press **⬇ Install local AI**. T
 1. Checks your GPU with `nvidia-smi` (name, VRAM, driver) and the free disk space, and shows what it will download.
 2. Downloads the official **ComfyUI portable** build (pinned v0.49.0, about 2.1 GB, 5.8 GB unpacked). New drivers (CUDA 13+) get the CUDA 13 build, older ones the CUDA 12.6 build. Downloads resume if the internet drops; press the button again after a Cancel.
 3. Unpacks it with 7-Zip (uses your installed 7-Zip, or downloads the small official `7zr.exe`).
-4. Downloads **DreamShaper 8** (SD 1.5, 2.1 GB, checked with sha256) and the **LCM LoRA** (135 MB) for Fast mode.
+4. Downloads **FLUX.2 klein 9B**: the model (GGUF Q4_K_M, 5.9 GB), the Qwen3 8B text encoder (8.7 GB), the FLUX.2 VAE (0.3 GB), all checked with sha256, and the *ComfyUI-GGUF* add-on (pinned, its Python packages go into ComfyUI's own Python).
 
-Total: about **4.3 GB download, 8.1 GB on disk**, all in `.local-ai\` in the app folder (not in git; `uninstall.bat` removes it). You can keep working in the Studio while it downloads.
+Total: about **17 GB download, 21 GB on disk**, all in `.local-ai\` in the app folder (not in git; `uninstall.bat` removes it). You can keep working in the Studio while it downloads. If ComfyUI is already installed, the button says **⬇ Download FLUX.2 klein 9B** and only fetches what is missing.
+
+Why only klein? It is the one local model that fits a 4 GB GPU, reads normal sentences well, and can take a reference picture to keep the same character in a new pose. SD 1.5 / SDXL (with IP-Adapter) and FLUX.1 schnell were removed: they mixed up details like gender or could not use a reference.
 
 After that:
 
-- **Generate** starts ComfyUI in the background (no extra window) and waits until it is ready: up to a minute the first time. The progress line shows *Drawing: step 5 of 8*.
+- **Generate** starts ComfyUI in the background (no extra window) and waits until it is ready. The progress line shows *Drawing: step 2 of 4*.
+- **Speed** (estimate, RTX 3050 Laptop 4 GB + 16 GB RAM): about 1.5-4 min per picture at 832x1216; the first picture after a start also loads ~15 GB from disk. "How many" makes one picture after the other (seed, seed+1, …), so 4 pictures take 4x as long. A job may take up to 20 min before the Studio gives up.
 - ComfyUI stops when the Studio closes, when you press **▶ Play**, or with **■ Stop** (frees GPU memory). A ComfyUI you started yourself is never stopped by the Studio.
-- **⚡ Fast mode** (on by default): 8 steps instead of 25, about 3x faster, slightly softer detail. Turn it off for the most detail; then Steps and CFG apply (SD 1.5: 20-30 steps, CFG 5-7).
-- **GPU memory**: *auto* uses ComfyUI's low-VRAM mode on GPUs with 6 GB or less (e.g. RTX 3050 4 GB). If you get "out of memory", pick *low-VRAM mode*; with 8 GB+ pick *normal*.
-- **Sizes**: SD 1.5 models are made for 512 px, so the Studio makes 512x512 (square), 512x768 (portrait) and 768x512 (landscape).
-- **📦 Models**: download more models, or add any `.safetensors` by link (Hugging Face page links work too). On a 4 GB GPU stay with SD 1.5 models (about 2 GB); SDXL models are slow or don't fit. Check each model's licence before selling art made with it.
-- **🧍 Same-character pack** (about 2.8 GB, in 📦 Models or the button under a reference): the ComfyUI add-on *ComfyUI_IPAdapter_plus* (pinned, GPL-3.0), CLIP Vision ViT-H (2.5 GB), IP-Adapter Plus SD 1.5 (98 MB) and the OpenPose Control-LoRA (136 MB, small enough for 4 GB GPUs). After it downloads, ComfyUI restarts by itself on the next Generate to load the add-on. Pose presets are drawn by the Studio as OpenPose skeletons (`GET /api/ai/poses`), so no pose detector is needed.
+- **GPU memory**: *auto* uses ComfyUI's low-VRAM mode on GPUs with 6 GB or less. If you get "out of memory", pick *low-VRAM mode*; with 8 GB+ pick *normal*.
+- **Sizes**: 1024x1024 (square), 832x1216 (portrait), 1216x832 (landscape). 4 steps, CFG 1, euler (the distilled klein settings); there is no negative prompt.
+- **Laptop safety**: long GPU runs are safe. The GPU slows itself down when it gets hot (around 87 °C) instead of getting damaged. Keep the charger in, the vents free (not on a bed or pillow); a cooling pad helps.
 - **Show log** shows ComfyUI's output (also saved in `userdata\ai\comfyui.log`). **🗑 Remove local AI** deletes `.local-ai\` (your kept images stay in the project).
-
-### Models: Fast, Quality, Best
-
-Pick the model in **Local AI → Model**. The Studio sets size, steps, CFG and sampler for each kind:
-
-| Kind | Model (download) | Size / settings | On a 4 GB GPU + 16 GB RAM | Same character |
-|---|---|---|---|---|
-| ⚡ **Fast** (SD 1.5) | DreamShaper 8 (2.1 GB, installed with Local AI) | 512x768, Fast mode 8 steps (LCM) or 20-30 steps | about 4-15 s | ✔ look + 12 pose skeletons |
-| ✨ **Quality** (SDXL Lightning) | DreamShaper XL Lightning (6.9 GB) | 832x1216, 6 steps, CFG 2, dpmpp_sde karras | roughly 30-90 s (uses system RAM) | ✔ look; pose from words only |
-| 🏆 **Best** (FLUX schnell) | FLUX.1 schnell GGUF Q4 + T5 Q4 + CLIP-L + VAE + ComfyUI-GGUF add-on (about 10.3 GB) | 640x896, 4 steps, CFG 1 | roughly 1-3 min | ✖ |
-
-SD 1.5 models often ignore single words in long sentences (e.g. "male"), and DreamShaper 8 leans female. Quality and Best follow the prompt much better.
+- **Licence**: the klein 9B model is under the FLUX Non-Commercial licence; the pictures you make may be used, also commercially.
 
 ### Gender and short tags
 
-- **Gender** (Make images): *auto* reads it from your words (male, man, boy… / female, woman, girl…). For SD models the Studio puts weighted words first, e.g. `(1boy, solo male, man:1.3)`, and adds the other gender to "avoid". FLUX and online models get a plain "a male character (a man)".
-- **Short tags (SD)**: long sentences are turned into short tags for SD 1.5 / SDXL, e.g. *"A card for basic attack. Male character holding cyberpunk sword. The attire should be mixed."* → *card basic attack, male character holding cyberpunk sword, attire mixed*. Untick it to send your words as they are. The **Sent:** line always shows exactly what goes to the model.
+- **Gender** (Make images): *auto* reads it from your words (male, man, boy… / female, woman, girl…). klein and online models get a plain "a male character (a man)" first. For a ComfyUI you run yourself with SD models, the Studio puts weighted words first, e.g. `(1boy, solo male, man:1.3)`, and adds the other gender to "avoid".
+- **Short tags (SD)** (only with your own ComfyUI): long sentences are turned into short tags, e.g. *"A card for basic attack. Male character holding cyberpunk sword."* → *card basic attack, male character holding cyberpunk sword*. The **Sent:** line always shows exactly what goes to the model.
 
 ### Storage
 
-**📦 Models & storage** lists every model, add-on and pack with its size, a **⬇ Download** or **🗑 Delete** button, and which model family it works with ("needs a Fast · SD 1.5 model" when you have none). The header shows how much Local AI uses and what is free on the drive. Deleting a pack keeps parts another installed pack still needs (CLIP Vision is shared by both Same character packs). If you delete the model you use, the Studio switches to another installed one.
-
-Rough speed on an RTX 3050 Laptop (4 GB): about 10-20 s per 512x768 image in Fast mode, about 40-60 s without.
+**📦 Storage** lists each file klein needs (add-on, model, text encoder, VAE) with its size and a **⬇ Download** or **🗑 Delete** button, plus ComfyUI itself. The header shows how much Local AI uses and what is free on the drive.
 
 Why no Gemini, Copilot or other free online option? Gemini's API has no free image generation (it needs billing). Copilot / Bing Image Creator have no official API. Free online services that need no key add a watermark and limit size and speed. A local GPU has no limits.
 
@@ -87,13 +75,15 @@ A new prompt makes a new character every time, even if the words are the same. T
 
 1. Press **🎯 Use as reference** under an image in History, or select any image in **Assets** and press **🎯 Use as AI reference**.
 2. In **What to draw**, describe only what changes, for example *same character kneeling and casting a spell*, or *close-up portrait, angry face*.
-3. Press Generate. The reference image is sent with the prompt (image-to-image), and the prompt starts with "keep the exact same character design".
+3. Optional: press a **pose** button (attack, block, cast, kneel…). It adds the pose in words.
+4. Press Generate. The reference image is sent with the prompt, and the prompt starts with "Use the reference image: keep the exact same character design".
 
 | Provider | How it works | Tip |
 |---|---|---|
 | Puter | `input_image` on `puter.ai.txt2img` | `gemini-3.1-flash-image` (Nano Banana) or GPT Image keep the character best. |
 | OpenRouter | `input_references` on `/api/v1/images` | `google/gemini-2.5-flash-image` works well. Some models ignore references. |
-| Local AI (ComfyUI) | Two modes. **🧍 Same character, new pose** (needs the Same-character pack): IP-Adapter Plus copies the character's look from the reference, and an OpenPose ControlNet puts it in the pose you pick from 12 presets (or "From my words"). **🖼 Same picture, small changes**: img2img (LoadImage, VAEEncode, KSampler with denoise). | Character mode: *How alike* 70-90% and *Follow the pose* about 85% are good starts; describe the action in "What to draw" too, and make 2-4 images. Picture mode: low = small tweaks, high = new pose but less alike. In a custom workflow, use `{{ref_image}}` and `{{denoise}}`. |
+| Local AI (FLUX.2 klein) | The reference is scaled to about 0.75 MP, encoded with the VAE and attached to the prompt (`ReferenceLatent`, the official klein edit workflow). klein keeps the character (face, hair, outfit, colours) and follows the words. | Describe the new pose and action, e.g. *same warrior blocking with the sword, sinister smile*. Make 2-4 images: small details (weapon, emblem) can still change. |
+| Your own ComfyUI | img2img (LoadImage, VAEEncode, KSampler with denoise), slider *How much may change*. | Low = small tweaks, high = new pose but less alike. In a custom workflow, use `{{ref_image}}` and `{{denoise}}`. |
 
 The reference is saved with the job (`ref.png`, shown in History). A kept image records which reference it came from (`ai.ref`).
 
@@ -125,7 +115,7 @@ When the game is running (port 7420 answers), generation is **paused by default*
 - `POST /api/ai/test`
 - `GET /api/ai/progress` (current job: phase, step, steps)
 - `POST /api/projects/<id>/ai/preview` (the prompt + negative the next Generate would send)
-- `GET /api/ai/local` (local AI state), `GET /api/ai/local/log`, `POST /api/ai/local/install | model | pack | pack-remove | item-remove | model-remove | cancel | start | stop | use | remove`
+- `GET /api/ai/local` (local AI state), `GET /api/ai/local/log`, `POST /api/ai/local/install | model {id} | item-remove {id} | cancel | start | stop | use | remove`; `GET /api/ai/poses` (pose presets: name + words; `/<id>.png` preview)
 - `GET /api/ai/models`
 - `GET /api/ai/status`
 - `GET /api/ai/usage`

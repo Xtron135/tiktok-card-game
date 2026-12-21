@@ -95,4 +95,4 @@ export class Connection {
 }
 
 /** The game view's connection. */
-export const conn = new Connection(['game.state', 'game.log', 'game.fx', 'settings.visual', 'runtime.health', 'queues.superAttack', 'queues.actions']);
+export const conn = new Connection(['game.state', 'game.fx', 'settings.visual', 'runtime.health', 'queues.superAttack', 'queues.actions']);

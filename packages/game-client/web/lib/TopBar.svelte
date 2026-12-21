@@ -50,7 +50,6 @@
   {/if}
   <button onclick={() => (ui.showNewRun = true)}>New run</button>
   <button onclick={() => (ui.showDeck = !ui.showDeck)}>Deck ({g.player.deckSize})</button>
-  <button onclick={() => (ui.showLog = !ui.showLog)}>Log</button>
   <a class="navbtn" href="/control.html" target="tcg-control" title="Control panel (gifts, Super Attack, TikTok, overlays, look & sound)">🎛</a>
   <button title="Stop the game and edit in the Studio" onclick={toStudio}>✎ Studio</button>
   <span class="conn {conn.status}">{conn.status}</span>

@@ -5,3 +5,4 @@ export * from './leaderboard.ts';
 export * from './tiktok.ts';
 export * from './fx.ts';
 export * from './visual.ts';
+export * from './gift-icons.ts';

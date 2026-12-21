@@ -64,16 +64,15 @@ The client is built on your PC by `run.bat game` (about 1 second). The built fil
 
 ### Local AI (Studio, AI art tab): downloads, not npm packages
 
-The Studio's **Install local AI** button downloads these into `.local-ai\` (git-ignored, removed by `uninstall.bat`). Nothing is downloaded until you press it. No new npm packages.
+The Studio's **Install local AI** button downloads these (FLUX.2 klein 9B only; the SD 1.5 / SDXL / FLUX.1 schnell models and the IP-Adapter pack were removed on 2026-12-21) into `.local-ai\` (git-ignored, removed by `uninstall.bat`). Nothing is downloaded until you press it. No new npm packages.
 
 | What | Pinned | Size | From | Notes |
 |---|---|---|---|---|
 | ComfyUI portable (NVIDIA) | **v0.49.0** | 2.06 GB download, 5.8 GB unpacked (CUDA 12.6 build: 1.95 GB) | github.com/Comfy-Org/ComfyUI releases | Official build with embedded Python, no admin rights. CUDA 13 build if `nvidia-smi` reports CUDA 13+, else the CUDA 12.6 build. Pinned so an update can't change ComfyUI's API under the Studio. Started with `--listen 127.0.0.1 --disable-auto-launch` (+ `--lowvram` on GPUs with 6 GB or less). |
-| DreamShaper 8 (SD 1.5) | `DreamShaper_8_pruned.safetensors` | 2.13 GB | huggingface.co/Lykon/DreamShaper | sha256 checked (`879db523…abd7fd`). CreativeML OpenRAIL-M (see civitai.com/models/4384). |
-| LCM LoRA for SD 1.5 | `pytorch_lora_weights.safetensors` | 135 MB | huggingface.co/latent-consistency/lcm-lora-sdv1-5 | "Fast mode": 8 steps, CFG 1.5, sampler `lcm`, scheduler `sgm_uniform`. OpenRAIL++. |
-| Same-character pack (optional) | add-on `cubiq/ComfyUI_IPAdapter_plus` @ `a0f451a` (2025-04-14) + `h94/IP-Adapter` `models/image_encoder/model.safetensors` (saved as `CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors`) + `ip-adapter-plus_sd15.safetensors` + `comfyanonymous/ControlNet-v1-1_fp16_safetensors` `control_lora_rank128_v11p_sd15_openpose_fp16.safetensors` | about 2.8 GB | codeload.github.com, huggingface.co | Only when you press "Get the Same-character pack". The add-on has no extra Python requirements for the nodes the Studio uses (IPAdapterModelLoader, IPAdapterAdvanced). Licences: GPL-3.0 (add-on), MIT (CLIP ViT-H), Apache-2.0 (IP-Adapter), OpenRAIL (ControlNet). |
-| Quality model (optional) | `Lykon/dreamshaper-xl-lightning` `DreamShaperXL_Lightning.safetensors` | 6.94 GB | huggingface.co | CreativeML OpenRAIL++-M. 6 steps, CFG 2, dpmpp_sde / karras. Same character (SDXL) adds `h94/IP-Adapter` `sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors` (848 MB, Apache-2.0) and shares CLIP Vision ViT-H. |
-| Best model pack (optional) | add-on `city96/ComfyUI-GGUF` @ `6ea2651` (2026-01-12, pip: `gguf>=0.13.0 sentencepiece protobuf` into ComfyUI's embedded Python) + `city96/FLUX.1-schnell-gguf` `flux1-schnell-Q4_K_S.gguf` (6.78 GB) + `city96/t5-v1_1-xxl-encoder-gguf` `…-Q4_K_M.gguf` (2.9 GB) + `comfyanonymous/flux_text_encoders` `clip_l.safetensors` (246 MB) + `Comfy-Org/Lumina_Image_2.0_Repackaged` `split_files/vae/ae.safetensors` (335 MB, the FLUX VAE without the gated repo) | about 10.3 GB | codeload.github.com, huggingface.co, pypi.org | All Apache-2.0 (CLIP-L: MIT). 4 steps, CFG 1, euler / simple. |
+| ComfyUI-GGUF add-on | `city96/ComfyUI-GGUF` @ `6ea2651` (2026-01-12) | small | codeload.github.com, pypi.org | Loads GGUF models (`UnetLoaderGGUF`). pip into ComfyUI's embedded Python: `gguf>=0.13.0 sentencepiece protobuf`. Apache-2.0. |
+| FLUX.2 klein 9B (distilled) | `unsloth/FLUX.2-klein-9B-GGUF` `flux-2-klein-9b-Q4_K_M.gguf` | 5.91 GB | huggingface.co (not gated) | sha256 `5489463e…465e26f`. FLUX Non-Commercial licence (outputs may be used commercially). 4 steps, CFG 1, euler, `Flux2Scheduler`, `ReferenceLatent` for the reference picture (official ComfyUI template `image_flux2_klein_image_edit_9b_distilled`). |
+| Qwen3 8B text encoder | `Comfy-Org/flux2-klein-9B` `split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors` | 8.66 GB | huggingface.co (not gated) | sha256 `abad1680…a1201d6`. Loaded with `CLIPLoader` type `flux2`. |
+| FLUX.2 VAE | `Comfy-Org/flux2-dev` `split_files/vae/flux2-vae.safetensors` | 336 MB | huggingface.co (not gated) | sha256 `d64f3a68…f9c4b5`. |
 | 7-Zip extractor | `7zr.exe` (latest) | 0.6 MB | 7-zip.org | Only if 7-Zip is not installed (the ComfyUI archive uses BCJ2, which Windows' built-in tar can't unpack). |
 
 

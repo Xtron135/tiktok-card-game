@@ -10,6 +10,7 @@ import SuperPopup from './overlay/SuperPopup.svelte';
 import GiftAlert from './overlay/GiftAlert.svelte';
 import Leaderboard from './overlay/Leaderboard.svelte';
 import AllQueues from './overlay/AllQueues.svelte';
+import GiftRules from './overlay/GiftRules.svelte';
 
 const pages: Record<string, { c: Component<any>; props?: Record<string, unknown> }> = {
   'action-queue': { c: ActionQueue },
@@ -20,6 +21,7 @@ const pages: Record<string, { c: Component<any>; props?: Record<string, unknown>
   'leaderboard-daily': { c: Leaderboard, props: { scope: 'daily' } },
   'leaderboard-alltime': { c: Leaderboard, props: { scope: 'alltime' } },
   'all-queues': { c: AllQueues },
+  'gift-rules': { c: GiftRules },
 };
 
 const name = document.body.dataset.overlay ?? '';

@@ -3,7 +3,6 @@
   import { conn } from './lib/conn.svelte.ts';
   import { ui } from './lib/ui.svelte.ts';
   import TopBar from './lib/TopBar.svelte';
-  import Log from './lib/Log.svelte';
   import DeckModal from './lib/DeckModal.svelte';
   import Combat from './screens/Combat.svelte';
   import MapScreen from './screens/MapScreen.svelte';
@@ -57,7 +56,6 @@
           <NewRun current={g.player.characterId} difficulty={g.difficulty} onDone={() => (ui.showNewRun = false)} />
         </div>
       {/if}
-      {#if ui.showLog && g.phase === 'combat' && !g.result}<Log />{/if}
       {#if ui.error}<div class="toast">{ui.error}</div>{/if}
     {/if}
     <FxScreen />

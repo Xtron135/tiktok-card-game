@@ -70,6 +70,12 @@ Switches work during a LIVE (open combos of that rule are closed first) and are 
 `userdata\settings\gift-rules.json`, so they survive a restart; the project files are not changed. The live Super
 Attack threshold is kept when you flip a switch.
 
+**Gift icons** (under the Gift rules card): one picture per gift for the Gift rules overlay. TikTok's own icon URL is
+saved automatically the first time a real viewer sends that gift (simulated gifts never do). Type your own link to
+override it: an `https://` URL, or put a picture in `userdata\gift-icons\` and type `/gift-icons/<file>.png`.
+Saved for every project in `userdata\settings\gift-icons.json`. Icons only show on the overlay when
+"Show icons on the Gift rules overlay" is ticked (off by default = text only).
+
 Starter project rules (testing set):
 
 | Gift | Does | When |
@@ -101,6 +107,7 @@ width:height ratio.
 | Leaderboard, today | `http://127.0.0.1:7420/overlay/leaderboard-daily.html` | 480×640 |
 | Leaderboard, all time | `http://127.0.0.1:7420/overlay/leaderboard-alltime.html` | 480×640 |
 | All-in-one (meter + queue, saves RAM) | `http://127.0.0.1:7420/overlay/all-queues.html` | 480×900 |
+| Gift rules (rules that are ON, live) | `http://127.0.0.1:7420/overlay/gift-rules.html` | 560×720 |
 
 In LIVE Studio: **Add source → Link →** paste the URL (the Control Panel has *Copy* buttons). Every Link source is a
 small browser of its own, so use the all-in-one page if your PC is short on memory.

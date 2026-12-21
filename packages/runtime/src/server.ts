@@ -10,14 +10,16 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { PROTOCOL_VERSION, SeqCounter, TOPICS, parseClientMessage, type ServerMessage, type Topic } from '@tcg/protocol';
 import type { LiveSession } from './session.ts';
+import { LOCAL_ICON_RE } from './gift-icons.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
-  '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
+  '.jpg': 'image/jpeg', '.gif': 'image/gif', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 
 export type ServerOptions = { session: LiveSession; staticDir: string; port?: number | undefined; host?: string | undefined; version?: string | undefined; /** Built project images, served at /media/. */ mediaDir?: string | null | undefined;
+  /** Host's own gift icon files (userdata/gift-icons/), served at /gift-icons/. */ giftIconDir?: string | null | undefined;
   /** `app.switch` command ("✎ Studio" button): set when started by the launcher; returns false if not possible. */
   onSwitch?: ((to: 'studio') => boolean) | undefined };
 export type RunningServer = { server: Server; port: number; url: string; close(): Promise<void> };
@@ -37,7 +39,8 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const subs = new Map<WebSocket, Set<Topic>>();
 
   const media = o.mediaDir ? resolve(o.mediaDir) : null;
-  const server = createServer((req, res) => { void serveStatic(root, req, res, media); });
+  const icons = o.giftIconDir ? resolve(o.giftIconDir) : null;
+  const server = createServer((req, res) => { void serveStatic(root, req, res, media, icons); });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
   server.on('upgrade', (req, socket, head) => {
@@ -91,7 +94,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   };
 }
 
-async function serveStatic(root: string, req: IncomingMessage, res: ServerResponse, media: string | null = null): Promise<void> {
+async function serveStatic(root: string, req: IncomingMessage, res: ServerResponse, media: string | null = null, icons: string | null = null): Promise<void> {
   try {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
     let path = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
@@ -104,6 +107,15 @@ async function serveStatic(root: string, req: IncomingMessage, res: ServerRespon
       const body = await readFile(join(media, name)).catch(() => null);
       if (!body) { res.writeHead(404).end(); return; }
       res.writeHead(200, { 'content-type': TYPES['.webp']!, 'cache-control': 'max-age=86400, immutable' });
+      res.end(req.method === 'HEAD' ? undefined : body);
+      return;
+    }
+    if (path.startsWith('/gift-icons/')) {
+      if (!icons || !LOCAL_ICON_RE.test(path)) { res.writeHead(404).end(); return; }
+      const body = await readFile(join(icons, path.slice(12))).catch(() => null);
+      if (!body) { res.writeHead(404).end(); return; }
+      const ext = extname(path).toLowerCase();
+      res.writeHead(200, { 'content-type': TYPES[ext === '.jpeg' ? '.jpg' : ext] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
       res.end(req.method === 'HEAD' ? undefined : body);
       return;
     }

@@ -3,7 +3,7 @@
  *   node packages/runtime/cli/serve.ts [--project examples/starter-project] [--difficulty normal] [--character id] [--seed abc] [--port 7420]
  * Open http://127.0.0.1:7420/game.html (play) and /control.html (control panel) in a browser.
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { loadContentFromDir } from '@tcg/mode-roguelike/node';
 import { parseRuleSet } from '@tcg/gift-pipeline';
@@ -18,6 +18,7 @@ import { tiktokDriverFactory } from '../src/tiktok-connector.ts';
 import { buildIsStale, resolveLiveProject } from '../src/live-project.ts';
 import { RuleSwitchFile } from '../src/rules-view.ts';
 import { VisualFile } from '../src/visual.ts';
+import { GiftIconFile } from '../src/gift-icons.ts';
 
 const arg = (n: string, fb: string) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] ? (process.argv[i + 1] as string) : fb; };
 
@@ -57,14 +58,16 @@ async function main(): Promise<void> {
   const leaderboards = new Leaderboards({ sessionId: stamp, now: () => clock.wallClock(), persistence: files, alltime: start.alltime, daily: start.daily });
   const session = new LiveSession({
     content: loaded.value, rules: rs.value, clock, journal, leaderboards, readLedgers: () => files.readAllLedgers(),
-    tiktokDriver: tiktokDriverFactory, tiktokSettings: new SettingsStore(userdata), ruleSwitches: new RuleSwitchFile(userdata, basename(live.sourceDir)), visual: new VisualFile(userdata),
+    tiktokDriver: tiktokDriverFactory, tiktokSettings: new SettingsStore(userdata), ruleSwitches: new RuleSwitchFile(userdata, basename(live.sourceDir)), visual: new VisualFile(userdata), giftIcons: new GiftIconFile(userdata),
     difficulty: arg('difficulty', 'normal'), character: process.argv.includes('--character') ? arg('character', '') : undefined, seed: process.argv.includes('--seed') ? arg('seed', '') : undefined });
   session.start();
   let stop: () => void = () => {};
   // "✎ Studio" button (game view / control panel): only works when started by the launcher (run.bat), which
   // starts the Studio after we exit.
   const onSwitch = process.send ? (to: 'studio') => { setTimeout(() => { process.send?.({ type: 'switch', to }); stop(); }, 100); return true; } : undefined;
-  const srv = await startServer({ session, staticDir, port: Number(arg('port', '7420')), mediaDir: live.mediaDir, onSwitch });
+  const giftIconDir = join(userdata, 'gift-icons'); // host's own gift pictures, linked as /gift-icons/<file>
+  try { mkdirSync(giftIconDir, { recursive: true }); } catch { /* optional */ }
+  const srv = await startServer({ session, staticDir, port: Number(arg('port', '7420')), mediaDir: live.mediaDir, giftIconDir, onSwitch });
   console.log('');
   console.log(`  Project:        ${live.sourceDir}${live.buildId ? `  (build ${live.buildId})` : ''}`);
   if (live.note) console.log(`  Note:           ${live.note}`);

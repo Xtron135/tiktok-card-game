@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeClock } from '@tcg/shared';
@@ -12,6 +12,7 @@ import {
 } from '../src/index.ts';
 import { LeaderboardFiles } from '../src/leaderboard-fs.ts';
 import { SettingsStore } from '../src/settings.ts';
+import { GiftIconFile, emptyGiftIcons, type GiftIconData } from '../src/gift-icons.ts';
 
 const settle = () => new Promise((r) => setImmediate(r));
 let n = 0;
@@ -289,6 +290,52 @@ describe('live session (Phase 5)', () => {
     // switches from the port are applied at start
     const { s: s2 } = await make({ ruleSwitches: { load: () => ({ lion_execute: false }), save: async () => {} } });
     expect((s2.view('rules.gift') as RV).rules.find((r) => r.id === 'lion_execute')!.enabled).toBe(false);
+  });
+
+  it('gift icons: TikTok icon learned from real gifts only, custom link wins, bad links refused, saved', async () => {
+    const d = fakeDriver({ probes: [{ roomId: 'R1', status: 2 }], opens: [true] });
+    const saves: GiftIconData[] = [];
+    const { s, clock } = await make({ tiktokDriver: d.factory, giftIcons: { load: emptyGiftIcons, save: async (x) => { saves.push(x); } } });
+    type RV = { rules: { id: string; gifts: { name: string; icon: string | null }[] }[]; icons: { showOnOverlay: boolean; gifts: { name: string; icon: string | null; tiktok: string | null; custom: string | null }[] } };
+    let v = s.view('rules.gift') as RV;
+    expect(v.icons.showOnOverlay).toBe(false);
+    expect(v.icons.gifts.map((g) => g.name)).toEqual(expect.arrayContaining(['Rose', 'Finger Heart', 'Lion']));
+    expect(v.rules.find((r) => r.id === 'five_roses_heal')!.gifts).toEqual([{ name: 'Rose', icon: null }]);
+    // simulated gifts never teach icons
+    s.handle('sim.gift', { viewer: { id: '7001', nickname: 'Oreo' }, gift: { id: 'g-rose', name: 'Rose', coinValue: 1 }, qty: 1 });
+    clock.advance(50);
+    expect(saves).toHaveLength(0);
+    s.handle('tiktok.connect', { username: 'host1' });
+    await settle(); await settle();
+    d.h().gift({ common: { msgId: 'i1' }, user: { userId: '55', nickname: 'Fan' }, giftId: '5655', repeatCount: 1, repeatEnd: 1, gift: { id: '5655', name: 'Rose', diamondCount: 1, type: 0, image: { url_list: ['https://p16.example/rose.webp'] } } });
+    clock.advance(50);
+    v = s.view('rules.gift') as RV;
+    expect(v.icons.gifts.find((g) => g.name === 'Rose')).toMatchObject({ tiktok: 'https://p16.example/rose.webp', icon: 'https://p16.example/rose.webp', custom: null });
+    expect(v.rules.find((r) => r.id === 'five_roses_heal')!.gifts[0]!.icon).toBe('https://p16.example/rose.webp');
+    expect(s.handle('giftIcons.set', { gift: 'rose', url: 'javascript:alert(1)' }).ok).toBe(false);
+    expect(s.handle('giftIcons.set', { gift: 'rose', url: '/gift-icons/../x.png' }).ok).toBe(false);
+    expect(s.handle('giftIcons.set', { gift: 'rose', url: '/gift-icons/my rose.png' }).ok).toBe(true);
+    v = s.view('rules.gift') as RV;
+    expect(v.icons.gifts.find((g) => g.name === 'Rose')!.icon).toBe('/gift-icons/my rose.png');
+    expect(s.handle('giftIcons.set', { gift: 'Rose', url: null }).ok).toBe(true);
+    expect(s.handle('giftIcons.showOnOverlay', { value: true }).ok).toBe(true);
+    v = s.view('rules.gift') as RV;
+    expect(v.icons.gifts.find((g) => g.name === 'Rose')!.icon).toBe('https://p16.example/rose.webp');
+    expect(saves.at(-1)).toMatchObject({ showOnOverlay: true, gifts: { rose: { name: 'Rose', giftId: '5655', custom: null } } });
+    const h = s.view('runtime.health') as { overlays: { path: string }[] };
+    expect(h.overlays.some((o) => o.path === '/overlay/gift-rules.html')).toBe(true);
+  });
+});
+
+describe('gift icon file', () => {
+  it('round-trips and ignores a broken file', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gi-'));
+    const f = new GiftIconFile(dir);
+    expect(f.load()).toEqual(emptyGiftIcons());
+    await f.save({ version: 1, showOnOverlay: true, gifts: { lion: { name: 'Lion', giftId: null, tiktok: null, custom: 'https://x.example/l.png' } } });
+    expect(f.load().gifts.lion!.custom).toBe('https://x.example/l.png');
+    writeFileSync(f.file, '{nope');
+    expect(f.load()).toEqual(emptyGiftIcons());
   });
 });
 

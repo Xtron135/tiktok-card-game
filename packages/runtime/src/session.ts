@@ -17,6 +17,7 @@ import { buildGameView, buildQueueView, describeEvent, type LogEntry, type LogKi
 import { Leaderboards, isSimulatedGift, type BoardScope, type LedgerRow } from './leaderboard.ts';
 import { TikTokSource, type DriverFactory } from './tiktok.ts';
 import { applyRuleSwitches, buildRulesView } from './rules-view.ts';
+import { checkIconUrl, emptyGiftIcons, learnTikTokIcon, setCustomIcon, type GiftIconData, type GiftIconPort } from './gift-icons.ts';
 
 export type GiftAlert = { seq: number; at: string; name: string; gift: string; qty: number; coins: number; iconUrl: string | null; simulated: boolean };
 
@@ -43,6 +44,7 @@ export const OVERLAYS = [
   { path: '/overlay/leaderboard-daily.html', name: 'Leaderboard (today)', size: '480x640' },
   { path: '/overlay/leaderboard-alltime.html', name: 'Leaderboard (all time)', size: '480x640' },
   { path: '/overlay/all-queues.html', name: 'All-in-one (queue + meter)', size: '480x900' },
+  { path: '/overlay/gift-rules.html', name: 'Gift rules (what each gift does)', size: '560x720' },
 ] as const;
 
 /** Gifts offered by the control panel's simulator (TikTok coin values). Custom gifts can be sent too. */
@@ -84,6 +86,9 @@ export const SessionCommands = {
   'leaderboard.resetSession': z.object({}),
   'leaderboard.rebuild': z.object({}),
   'rules.setEnabled': z.object({ id: z.string().max(64), value: z.boolean() }),
+  /** Custom icon link for one gift (null / '' = back to TikTok's own icon). */
+  'giftIcons.set': z.object({ gift: z.string().min(1).max(64), url: z.string().max(2000).nullable() }),
+  'giftIcons.showOnOverlay': z.object({ value: z.boolean() }),
   'visual.set': z.object({ patch: z.record(z.string(), z.unknown()) }),
   'visual.reset': z.object({ part: z.enum(['all', 'theme', 'overlays']).default('all') }),
   /** Ask every game view / overlay to play a test sound or animation (control panel "Test" buttons). */
@@ -110,6 +115,7 @@ export type SessionOptions = {
   tiktokSettings?: TikTokSettingsPort | undefined;
   ruleSwitches?: RuleSwitchPort | undefined;
   visual?: VisualPort | undefined;
+  giftIcons?: GiftIconPort | undefined;
 };
 
 export class LiveSession {
@@ -143,6 +149,8 @@ export class LiveSession {
   readonly #switchPort: RuleSwitchPort | undefined;
   #visual: VisualSettings;
   readonly #visualPort: VisualPort | undefined;
+  #icons: GiftIconData;
+  readonly #iconPort: GiftIconPort | undefined;
 
   constructor(o: SessionOptions) {
     this.content = o.content;
@@ -155,6 +163,8 @@ export class LiveSession {
     this.#switches = o.ruleSwitches?.load() ?? {};
     this.#visualPort = o.visual;
     this.#visual = o.visual?.load() ?? defaultVisual();
+    this.#iconPort = o.giftIcons;
+    this.#icons = o.giftIcons?.load() ?? emptyGiftIcons();
     this.pipeline = new GiftPipeline({ clock: o.clock, rules: applyRuleSwitches(o.rules, this.#switches), journal: o.journal, source: 'tiktok-live-connector' });
     this.sim = new GiftSimulator((raw) => this.pipeline.pushRaw(raw), o.clock);
     this.leaderboards = o.leaderboards ?? new Leaderboards({ sessionId: 'session', now: () => o.clock.wallClock() });
@@ -220,7 +230,7 @@ export class LiveSession {
       case 'leaderboard.daily': return this.leaderboards.view('daily');
       case 'leaderboard.alltime': return this.leaderboards.view('alltime');
       case 'alerts.gift': return this.#alerts.slice(-20);
-      case 'rules.gift': return buildRulesView(this.content, this.pipeline.rules, SIM_GIFTS);
+      case 'rules.gift': return buildRulesView(this.content, this.pipeline.rules, SIM_GIFTS, this.#icons);
       case 'connection.tiktok': {
         const saved = this.#settings?.peek() ?? { username: '', keySet: false };
         const v = this.tiktok?.view();
@@ -285,6 +295,13 @@ export class LiveSession {
         this.#touch('rules.gift', 'queues.actions');
         return { ok: true };
       }
+      case 'giftIcons.set': {
+        const u = checkIconUrl(a.url as string | null);
+        if (!u.ok) return { ok: false, error: u.error };
+        this.#setIcons(setCustomIcon(this.#icons, a.gift as string, u.value));
+        return { ok: true };
+      }
+      case 'giftIcons.showOnOverlay': this.#setIcons({ ...this.#icons, showOnOverlay: a.value as boolean }); return { ok: true };
       case 'visual.set': {
         const r = patchVisual(this.#visual, a.patch);
         if (!r.ok) return { ok: false, error: r.error };
@@ -369,7 +386,14 @@ export class LiveSession {
     }, this.#flushMs);
   }
 
+  #setIcons(d: GiftIconData): void {
+    this.#icons = d;
+    void this.#iconPort?.save(d).catch((e: unknown) => this.log('warning', `Could not save gift icons: ${String(e)}`));
+    this.#touch('rules.gift');
+  }
+
   #onGiftReceived(ev: import('@tcg/schema').GiftEvent): void {
+    if (!isSimulatedGift(ev)) { const learned = learnTikTokIcon(this.#icons, ev.gift.name, ev.gift.iconUrl, ev.gift.id); if (learned) this.#setIcons(learned); }
     const scopes = this.leaderboards.addGift(ev);
     if (scopes.length) this.#touchBoards(scopes);
     this.#alerts.push({
