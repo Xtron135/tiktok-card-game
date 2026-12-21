@@ -32,6 +32,7 @@ After that:
 - **GPU memory**: *auto* uses ComfyUI's low-VRAM mode on GPUs with 6 GB or less (e.g. RTX 3050 4 GB). If you get "out of memory", pick *low-VRAM mode*; with 8 GB+ pick *normal*.
 - **Sizes**: SD 1.5 models are made for 512 px, so the Studio makes 512x512 (square), 512x768 (portrait) and 768x512 (landscape).
 - **📦 Models**: download more models, or add any `.safetensors` by link (Hugging Face page links work too). On a 4 GB GPU stay with SD 1.5 models (about 2 GB); SDXL models are slow or don't fit. Check each model's licence before selling art made with it.
+- **🧍 Same-character pack** (about 2.8 GB, in 📦 Models or the button under a reference): the ComfyUI add-on *ComfyUI_IPAdapter_plus* (pinned, GPL-3.0), CLIP Vision ViT-H (2.5 GB), IP-Adapter Plus SD 1.5 (98 MB) and the OpenPose Control-LoRA (136 MB, small enough for 4 GB GPUs). After it downloads, ComfyUI restarts by itself on the next Generate to load the add-on. Pose presets are drawn by the Studio as OpenPose skeletons (`GET /api/ai/poses`), so no pose detector is needed.
 - **Show log** shows ComfyUI's output (also saved in `userdata\ai\comfyui.log`). **🗑 Remove local AI** deletes `.local-ai\` (your kept images stay in the project).
 
 Rough speed on an RTX 3050 Laptop (4 GB): about 10-20 s per 512x768 image in Fast mode, about 40-60 s without.
@@ -71,7 +72,7 @@ A new prompt makes a new character every time, even if the words are the same. T
 |---|---|---|
 | Puter | `input_image` on `puter.ai.txt2img` | `gemini-3.1-flash-image` (Nano Banana) or GPT Image keep the character best. |
 | OpenRouter | `input_references` on `/api/v1/images` | `google/gemini-2.5-flash-image` works well. Some models ignore references. |
-| ComfyUI | Uploads the image (`/upload/image`) and runs img2img (LoadImage, VAEEncode, KSampler with denoise). | Use the **How much may change** slider: low = small tweaks, high = new pose but less alike. img2img copies the picture rather than the character, so big pose changes are hard. In a custom workflow, use `{{ref_image}}` and `{{denoise}}`. |
+| Local AI (ComfyUI) | Two modes. **🧍 Same character, new pose** (needs the Same-character pack): IP-Adapter Plus copies the character's look from the reference, and an OpenPose ControlNet puts it in the pose you pick from 12 presets (or "From my words"). **🖼 Same picture, small changes**: img2img (LoadImage, VAEEncode, KSampler with denoise). | Character mode: *How alike* 70-90% and *Follow the pose* about 85% are good starts; describe the action in "What to draw" too, and make 2-4 images. Picture mode: low = small tweaks, high = new pose but less alike. In a custom workflow, use `{{ref_image}}` and `{{denoise}}`. |
 
 The reference is saved with the job (`ref.png`, shown in History). A kept image records which reference it came from (`ai.ref`).
 
@@ -102,7 +103,7 @@ When the game is running (port 7420 answers), generation is **paused by default*
 - `GET` and `PUT /api/ai/settings` (the response never includes the key; `{"openrouterKey":""}` logs out)
 - `POST /api/ai/test`
 - `GET /api/ai/progress` (current job: phase, step, steps)
-- `GET /api/ai/local` (local AI state), `GET /api/ai/local/log`, `POST /api/ai/local/install | model | model-remove | cancel | start | stop | use | remove`
+- `GET /api/ai/local` (local AI state), `GET /api/ai/local/log`, `POST /api/ai/local/install | model | pack | model-remove | cancel | start | stop | use | remove`
 - `GET /api/ai/models`
 - `GET /api/ai/status`
 - `GET /api/ai/usage`

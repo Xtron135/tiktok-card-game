@@ -37,14 +37,27 @@ export const COMFY_EXTRACTED_BYTES = 5_800_000_000;
 const SEVEN_ZR_URL = 'https://www.7-zip.org/a/7zr.exe';
 const PORTABLE = 'ComfyUI_windows_portable';
 
-export type LocalModel = { id: string; name: string; kind: 'checkpoint' | 'lora'; file: string; url: string; bytes: number; sha256?: string; note: string; licence: string; recommended: boolean };
+export type ModelKind = 'checkpoint' | 'lora' | 'clip_vision' | 'ipadapter' | 'controlnet' | 'node';
+/** `node`: a ComfyUI custom node, downloaded as a zip and unpacked into custom_nodes/<file>. `pack`: installed together by one button. */
+export type LocalModel = { id: string; name: string; kind: ModelKind; file: string; url: string; bytes: number; sha256?: string; note: string; licence: string; recommended: boolean; pack?: 'character' };
 /** Curated models (SD 1.5 family: fits a 4 GB GPU). Users can add any other .safetensors by URL. */
 export const LOCAL_MODELS: LocalModel[] = [
   { id: 'dreamshaper8', name: 'DreamShaper 8', kind: 'checkpoint', file: 'DreamShaper_8_pruned.safetensors', url: 'https://huggingface.co/Lykon/DreamShaper/resolve/main/DreamShaper_8_pruned.safetensors',
     bytes: 2_132_625_894, sha256: '879db523c30d3b9017143d56705015e15a2cb5628762c11d086fed9538abd7fd', note: 'Painted fantasy / semi-realistic. Good all-rounder for cards, monsters and backgrounds.', licence: 'CreativeML OpenRAIL-M (see civitai.com/models/4384)', recommended: true },
   { id: 'lcm-sd15', name: 'LCM LoRA (Fast mode)', kind: 'lora', file: 'lcm-lora-sdv1-5.safetensors', url: 'https://huggingface.co/latent-consistency/lcm-lora-sdv1-5/resolve/main/pytorch_lora_weights.safetensors',
     bytes: 134_621_556, note: 'Makes SD 1.5 models draw in 6-8 steps instead of 25 (about 3x faster), slightly softer detail.', licence: 'OpenRAIL++', recommended: true },
+  // "Same character, new pose" pack: IP-Adapter Plus keeps the look of the reference, OpenPose ControlNet sets the pose
+  { id: 'ipadapter-node', name: 'IPAdapter Plus (ComfyUI add-on)', kind: 'node', file: 'ComfyUI_IPAdapter_plus', url: 'https://codeload.github.com/cubiq/ComfyUI_IPAdapter_plus/zip/a0f451a5113cf9becb0847b92884cb10cbdec0ef',
+    bytes: 0, note: 'ComfyUI nodes that read a reference picture (pinned version, April 2025).', licence: 'GPL-3.0', recommended: false, pack: 'character' },
+  { id: 'clip-vision-h', name: 'CLIP Vision ViT-H', kind: 'clip_vision', file: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', url: 'https://huggingface.co/h94/IP-Adapter/resolve/main/models/image_encoder/model.safetensors',
+    bytes: 2_528_373_448, note: 'Looks at the reference picture for IP-Adapter.', licence: 'MIT', recommended: false, pack: 'character' },
+  { id: 'ipadapter-plus-sd15', name: 'IP-Adapter Plus (SD 1.5)', kind: 'ipadapter', file: 'ip-adapter-plus_sd15.safetensors', url: 'https://huggingface.co/h94/IP-Adapter/resolve/main/models/ip-adapter-plus_sd15.safetensors',
+    bytes: 98_183_288, note: 'Keeps the character\'s look (face, hair, outfit, colours) from the reference.', licence: 'Apache-2.0', recommended: false, pack: 'character' },
+  { id: 'openpose-sd15', name: 'OpenPose ControlNet (SD 1.5, Control-LoRA)', kind: 'controlnet', file: 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors', url: 'https://huggingface.co/comfyanonymous/ControlNet-v1-1_fp16_safetensors/resolve/main/control_lora_rank128_v11p_sd15_openpose_fp16.safetensors',
+    bytes: 136_000_000, note: 'Puts the character in the pose you pick. Small version, kind to 4 GB GPUs.', licence: 'OpenRAIL', recommended: false, pack: 'character' },
 ];
+/** Files the "Same character" workflow needs (names inside ComfyUI's model folders). */
+export const CHARACTER_FILES = { clipVision: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', ipadapter: 'ip-adapter-plus_sd15.safetensors', controlnet: 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors' } as const;
 export const LCM_LORA = 'lcm-lora-sdv1-5.safetensors';
 /** Free space needed for a fresh install with the recommended models (archive + extracted + models + margin). */
 export function installNeedBytes(pkg: PackageId): number {
@@ -85,6 +98,7 @@ export type LocalState = {
   running: boolean; external: boolean; starting: boolean; port: number; startError?: string;
   task: Task | null;
   models: (LocalModel & { installed: boolean })[];
+  packs: { character: { installed: boolean; bytes: number } };
   /** Models on disk that are not in the curated list (added by URL or by hand). */
   extraModels: { kind: 'checkpoint' | 'lora'; file: string; bytes: number }[];
 };
@@ -129,7 +143,15 @@ export class LocalComfy {
   get url(): string { return `http://127.0.0.1:${this.port}`; }
   get portableDir(): string { return join(this.o.dir, PORTABLE); }
   get #platformOk(): boolean { return (this.o.platform ?? process.platform) === 'win32' || !!this.o.run; }
-  modelDir(kind: 'checkpoint' | 'lora'): string { return join(this.portableDir, 'ComfyUI', 'models', kind === 'lora' ? 'loras' : 'checkpoints'); }
+  modelDir(kind: ModelKind): string {
+    if (kind === 'node') return join(this.portableDir, 'ComfyUI', 'custom_nodes');
+    return join(this.portableDir, 'ComfyUI', 'models', ({ checkpoint: 'checkpoints', lora: 'loras', clip_vision: 'clip_vision', ipadapter: 'ipadapter', controlnet: 'controlnet' } as const)[kind]);
+  }
+  isInstalled(m: Pick<LocalModel, 'kind' | 'file'>): boolean {
+    return m.kind === 'node' ? existsSync(join(this.modelDir('node'), m.file, '__init__.py')) : existsSync(join(this.modelDir(m.kind), m.file));
+  }
+  /** Everything of a pack is on disk (quick, no GPU check). */
+  hasPack(pack: 'character'): boolean { const ms = this.models.filter((m) => m.pack === pack); return ms.length > 0 && ms.every((m) => this.isInstalled(m)); }
   get logFile(): string { return join(this.o.userdata, 'ai', 'comfyui.log'); }
 
   async gpu(force = false): Promise<{ gpu: Gpu | null; error?: string }> {
@@ -178,7 +200,8 @@ export class LocalComfy {
       diskFreeBytes: free, needBytes: installNeedBytes(pkg),
       running: up, external: up && !mine, starting: !!this.#starting, port: this.port, ...(this.#startError ? { startError: this.#startError } : {}),
       task: this.#task,
-      models: this.models.map((m) => ({ ...m, installed: have.has(m.file) })),
+      models: this.models.map((m) => ({ ...m, installed: m.kind === 'checkpoint' || m.kind === 'lora' ? have.has(m.file) : this.isInstalled(m) })),
+      packs: { character: { installed: this.hasPack('character'), bytes: this.models.filter((m) => m.pack === 'character' && !this.isInstalled(m)).reduce((n, m) => n + m.bytes, 0) } },
       extraModels: [...ck.map((x) => ({ kind: 'checkpoint' as const, ...x })), ...lo.map((x) => ({ kind: 'lora' as const, ...x }))].filter((x) => !curated.has(x.file)),
     };
   }
@@ -248,6 +271,44 @@ export class LocalComfy {
     return local;
   }
 
+  /** Download one curated item (model file, or an add-on zip unpacked into custom_nodes). */
+  async #fetchItem(m: Pick<LocalModel, 'name' | 'kind' | 'file' | 'url' | 'bytes'> & { sha256?: string | undefined }, sig: AbortSignal): Promise<void> {
+    if (this.isInstalled(m)) return;
+    if (m.kind !== 'node') { await this.download(m.url, join(this.modelDir(m.kind), m.file), sig, { label: m.name, bytes: m.bytes, sha256: m.sha256 }); return; }
+    const zip = join(this.o.dir, 'downloads', `${m.file}.zip`);
+    if (!existsSync(zip)) await this.download(m.url, zip, sig, { label: m.name });
+    const z = await this.#sevenZip(sig);
+    const tmp = join(this.o.dir, 'downloads', `${m.file}-unzip`);
+    await rm(tmp, { recursive: true, force: true });
+    if (this.#task) { this.#task.phase = `Unpacking ${m.name}`; this.#task.done = 0; this.#task.total = 0; }
+    await this.#run(z, ['x', '-y', `-o${tmp}`, zip], undefined, sig);
+    // GitHub zips hold one folder named <repo>-<commit>
+    const inner = (await readdir(tmp)).map((d) => join(tmp, d));
+    const src = inner.length === 1 && !existsSync(join(tmp, '__init__.py')) ? inner[0]! : tmp;
+    if (!existsSync(join(src, '__init__.py'))) throw new StudioError(`${m.name}: the download does not look like a ComfyUI add-on.`, 502);
+    const dest = join(this.modelDir('node'), m.file);
+    await mkdir(this.modelDir('node'), { recursive: true });
+    await rm(dest, { recursive: true, force: true });
+    await rename(src, dest);
+    await rm(tmp, { recursive: true, force: true });
+    await rm(zip, { force: true });
+  }
+
+  /** Download a pack (e.g. "character": everything for Same character, new pose). ComfyUI restarts to load new add-ons. */
+  installPack(pack: 'character'): Task {
+    const items = this.models.filter((m) => m.pack === pack);
+    if (!items.length) throw new StudioError('Unknown pack');
+    const signal = this.#begin('model', 'Downloading the Same-character pack');
+    this.#runTask(async (sig) => {
+      if (!(await this.installed())) throw new StudioError('Install local AI first.', 409);
+      let newNode = false;
+      for (const m of items) { if (m.kind === 'node' && !this.isInstalled(m)) newNode = true; await this.#fetchItem(m, sig); }
+      await rm(join(this.o.dir, 'downloads'), { recursive: true, force: true }).catch(() => {});
+      if (newNode) this.stop(); // started again (with the add-on) on the next Generate
+    }, signal);
+    return this.#task!;
+  }
+
   /** Install ComfyUI portable + recommended models (runs in the background; poll state().task). */
   install(): Task {
     if (!this.#platformOk) throw new StudioError('Local AI setup is for Windows PCs.', 409);
@@ -274,10 +335,7 @@ export class LocalComfy {
         await rm(archive, { force: true });
         await writeFile(join(this.o.dir, 'install.json'), JSON.stringify({ version: COMFY_VERSION, package: pkgId, at: new Date().toISOString() }, null, 2));
       }
-      for (const m of this.models.filter((x) => x.recommended)) {
-        const dest = join(this.modelDir(m.kind), m.file);
-        if (!existsSync(dest)) await this.download(m.url, dest, sig, { label: m.name, bytes: m.bytes, sha256: m.sha256 });
-      }
+      for (const m of this.models.filter((x) => x.recommended)) await this.#fetchItem(m, sig);
       await rm(join(this.o.dir, 'downloads'), { recursive: true, force: true }).catch(() => {});
     }, signal);
     return this.#task!;
@@ -286,10 +344,12 @@ export class LocalComfy {
   /** Download one more model: a curated id, or any https .safetensors URL. */
   addModel(p: { id?: string | undefined; url?: string | undefined; name?: string | undefined; kind?: 'checkpoint' | 'lora' | undefined }): Task {
     let m: Pick<LocalModel, 'name' | 'kind' | 'file' | 'url' | 'bytes'> & { sha256?: string | undefined };
+    let newNode = false;
     if (p.id) {
       const c = this.models.find((x) => x.id === p.id);
       if (!c) throw new StudioError('Unknown model');
       m = c;
+      newNode = c.kind === 'node' && !this.isInstalled(c);
     } else {
       let u: URL;
       try { u = new URL(p.url ?? ''); } catch { throw new StudioError('Paste the full https link to a .safetensors file'); }
@@ -298,12 +358,11 @@ export class LocalComfy {
       const file = modelFileName(u.toString(), p.name);
       m = { name: file, kind: p.kind ?? 'checkpoint', file, url: u.toString(), bytes: 0 };
     }
-    const dest = join(this.modelDir(m.kind), m.file);
     const signal = this.#begin('model', `Downloading ${m.name}`);
     this.#runTask(async (sig) => {
       if (!(await this.installed())) throw new StudioError('Install local AI first.', 409);
-      if (existsSync(dest)) return;
-      await this.download(m.url, dest, sig, { label: m.name, bytes: m.bytes, sha256: m.sha256 });
+      await this.#fetchItem(m, sig);
+      if (newNode) this.stop();
     }, signal);
     return this.#task!;
   }

@@ -6,12 +6,12 @@
   let { s, patch }: { s: AiSettings; patch: (p: Record<string, unknown>, ok?: string) => Promise<void> } = $props();
 
   type Gpu = { name: string; vramMB: number; driver: string; cuda: number | null };
-  type Model = { id: string; name: string; kind: 'checkpoint' | 'lora'; file: string; bytes: number; note: string; licence: string; recommended: boolean; installed: boolean };
+  type Model = { id: string; name: string; kind: string; file: string; bytes: number; note: string; licence: string; recommended: boolean; installed: boolean; pack?: string };
   type Task = { kind: string; label: string; phase: string; done: number; total: number; error?: string; startedAt: number; finished?: boolean };
   type State = {
     platformOk: boolean; gpu: Gpu | null; gpuError?: string; package: 'cu130' | 'cu126'; installed: boolean; version: string | null; dir: string;
     diskFreeBytes: number | null; needBytes: number; running: boolean; external: boolean; starting: boolean; port: number; startError?: string;
-    task: Task | null; models: Model[]; extraModels: { kind: 'checkpoint' | 'lora'; file: string; bytes: number }[];
+    task: Task | null; models: Model[]; packs: { character: { installed: boolean; bytes: number } }; extraModels: { kind: 'checkpoint' | 'lora'; file: string; bytes: number }[];
   };
   const PKG = { cu130: { label: 'CUDA 13', bytes: 2_061_674_932 }, cu126: { label: 'CUDA 12.6 (older driver)', bytes: 1_953_377_203 } };
   const EXTRACTED = 5_800_000_000;
@@ -164,7 +164,13 @@
         <summary class="small">📦 Models ({checkpoints.length} installed) · disk used {gb(usedBytes)}</summary>
         <table class="dl">
           <tbody>
-            {#each st.models as m}
+            <tr>
+              <td><b>🧍 Same-character pack</b> <span class="muted">· IP-Adapter Plus + OpenPose: keeps a character's look and puts it in a new pose (🎯 Use as reference)</span><br />
+                <span class="muted small">{st.models.filter((m) => m.pack === 'character').map((m) => `${m.name} (${m.licence})`).join(' · ')}</span></td>
+              <td>{st.packs.character.installed ? gb(st.models.filter((m) => m.pack === 'character').reduce((n, m) => n + m.bytes, 0)) : gb(st.packs.character.bytes)}</td>
+              <td>{#if st.packs.character.installed}<span class="okc">✔ installed</span>{:else}<button class="small-btn" disabled={working} onclick={() => post('pack', { pack: 'character' })}>⬇ Download</button>{/if}</td>
+            </tr>
+            {#each st.models.filter((m) => !m.pack) as m}
               <tr>
                 <td><b>{m.name}</b> <span class="muted">· {m.kind === 'lora' ? 'LoRA' : 'model'} · {m.note}</span><br /><span class="muted small">{m.licence}</span></td>
                 <td>{gb(m.bytes)}</td>

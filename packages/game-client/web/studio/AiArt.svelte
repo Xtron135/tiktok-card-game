@@ -42,6 +42,18 @@
   let keepNames = $state<Record<string, string>>({});
   let refSel = $state<RefPick | null>(null);
   let refStrength = $state(0.6);
+  // ComfyUI: "same character, new pose" (IP-Adapter + OpenPose) or "same picture" (img2img)
+  let refMode = $state<'character' | 'picture'>('character');
+  let likeness = $state(0.8);
+  let pose = $state('');
+  let poseStrength = $state(0.85);
+  let poses = $state<{ id: string; name: string; hint: string }[]>([]);
+  const charMode = $derived(s?.provider === 'comfyui' && !!s.localCharacter && refMode === 'character');
+  $effect(() => { if (refSel && s?.provider === 'comfyui' && s.localCharacter && !poses.length) untrack(() => void call<{ poses: typeof poses }>('GET', 'ai/poses').then((r) => (poses = r.poses)).catch(() => {})); });
+  async function getPack() {
+    const r = await act(call('POST', 'ai/local/pack', { pack: 'character' }));
+    if (r) toast.show('Downloading the Same-character pack (about 2.8 GB). Progress is in the Local AI box above.');
+  }
 
   async function loadAll() {
     const [a, b, c, d] = await Promise.all([
@@ -116,10 +128,12 @@
   }
   const full = $derived.by(() => {
     const subj = prompt.trim() || '…';
-    if (!useStyle || !style) return (refSel ? 'Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). ' : '') + subj;
+    const hint = refSel && s?.provider !== 'comfyui' ? 'Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). ' : '';
+    const poseWords = charMode && pose ? `, ${poses.find((p) => p.id === pose)?.hint ?? ''}` : '';
+    if (!useStyle || !style) return hint + subj + poseWords;
     const t = style.templates[category] ?? '{subject}';
     const body = t.includes('{subject}') ? t.replaceAll('{subject}', subj) : `${subj}, ${t}`;
-    return (refSel ? 'Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). ' : '') + [body, style.style.trim()].filter(Boolean).join('. ');
+    return hint + [body, style.style.trim()].filter(Boolean).join('. ') + poseWords;
   });
 
   // ---- generate
@@ -132,7 +146,7 @@
     try {
       const sd = over.seed !== undefined ? over.seed : seed.trim() ? Number(seed) : undefined;
       const par = 'parent' in over ? over.parent : parent;
-      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), ...(refSel ? { ref: refSel.ref, refStrength } : {}) };
+      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), ...(refSel ? { ref: refSel.ref, refStrength, ...(s.provider === 'comfyui' ? { refMode: charMode ? 'character' : 'picture', likeness, pose: charMode ? pose : '', poseStrength } : {}) } : {}) };
       progress = s.provider === 'comfyui' ? 'ComfyUI is drawing… (first image after starting ComfyUI is slower)' : 'Making the image… (10–60 s)';
       if (s.provider === 'comfyui') {
         const t0 = Date.now();
@@ -278,8 +292,31 @@
             <b>🎯 Reference: {refSel.label}</b>
             <p class="small">New images keep <b>this character / design</b>. In "What to draw", describe only what changes, e.g. <i>same character kneeling and casting a spell</i> or <i>close-up portrait, angry face</i>.</p>
             {#if s.provider === 'comfyui'}
-              <label class="inline">How much may change <input type="range" min="0.3" max="0.95" step="0.05" bind:value={refStrength} /> {Math.round(refStrength * 100)}%</label>
-              <p class="small muted">Low = small tweaks (same pose), high = new pose but less alike. ComfyUI copies the picture, not the character, so big pose changes are hard; Puter or OpenRouter with a Gemini image model keep the character best.</p>
+              {#if s.localCharacter}
+                <div class="modes">
+                  <label class="inline"><input type="radio" bind:group={refMode} value="character" /> 🧍 <b>Same character, new pose</b></label>
+                  <label class="inline"><input type="radio" bind:group={refMode} value="picture" /> 🖼 Same picture, small changes</label>
+                </div>
+              {/if}
+              {#if charMode}
+                <label class="inline">How alike <input type="range" min="0.4" max="1.2" step="0.05" bind:value={likeness} /> {Math.round(likeness * 100)}% <span class="small muted">(higher = closer copy of the look, but the pose and your words matter less)</span></label>
+                <div class="poses">
+                  <button class="pose" class:on={pose === ''} onclick={() => (pose = '')}><span class="nopose">✍</span><small>From my words</small></button>
+                  {#each poses as p (p.id)}
+                    <button class="pose" class:on={pose === p.id} title={p.hint} onclick={() => (pose = p.id)}><img src="/api/ai/poses/{p.id}.png?shape={shape}&w=96" alt="" /><small>{p.name}</small></button>
+                  {/each}
+                </div>
+                {#if pose}<label class="inline">Follow the pose <input type="range" min="0.4" max="1.2" step="0.05" bind:value={poseStrength} /> {Math.round(poseStrength * 100)}%</label>{/if}
+                <p class="small muted">IP-Adapter copies the character's look (face, hair, outfit, colours) and the pose skeleton sets the body. Describe the action in "What to draw" too, e.g. <i>blocking with the sword, sinister smile</i>. Try 2-4 images: small details (weapon, emblem) can still change.</p>
+              {:else}
+                <label class="inline">How much may change <input type="range" min="0.3" max="0.95" step="0.05" bind:value={refStrength} /> {Math.round(refStrength * 100)}%</label>
+                <p class="small muted">Low = small tweaks (same pose), high = new pose but less alike. This copies the picture, not the character.</p>
+                {#if !s.localCharacter}
+                  {#if s.comfyui.managed}
+                    <div class="row"><button class="primary small-btn" onclick={getPack}>⬇ Get the Same-character pack (about 2.8 GB)</button><span class="small muted">Adds <b>Same character, new pose</b>: keeps the look of this character and puts it in a pose you pick (attack, block, cast, kneel…).</span></div>
+                  {:else}<p class="small muted">Tip: install <b>Local AI</b> above to get "Same character, new pose".</p>{/if}
+                {/if}
+              {/if}
             {:else}
               <p class="small muted">Works best with models made for this: <b>{s.provider === 'puter' ? 'gemini-3.1-flash-image' : 'google/gemini-2.5-flash-image'}</b> (Nano Banana) or GPT Image. Some models ignore the reference.</p>
             {/if}
@@ -325,7 +362,7 @@
           <div class="meta">
             <b>{j.prompt}</b>
             <small>{when(j.at)} · {j.provider} · {j.model} · seed {j.seed} · {j.category} · {j.shape}{j.ms ? ` · ${Math.round(j.ms / 1000)}s` : ''}{j.parent ? ` · more like ${j.parent}` : ''}</small>
-            {#if j.ref}<small class="refline"><img src="/api/ai/jobs/{j.id}/ref" alt="" /> 🎯 from {j.ref.from}{j.provider === 'comfyui' ? ` · change ${Math.round(j.ref.strength * 100)}%` : ''}</small>{/if}
+            {#if j.ref}<small class="refline"><img src="/api/ai/jobs/{j.id}/ref" alt="" /> 🎯 from {j.ref.from}{j.provider === 'comfyui' ? (j.ref.mode === 'character' ? ` · same character ${Math.round((j.ref.likeness ?? 0) * 100)}%${j.ref.pose ? ` · pose ${j.ref.pose}` : ''}` : ` · change ${Math.round(j.ref.strength * 100)}%`) : ''}</small>{/if}
             {#if j.status === 'error'}<small class="bad">⚠ {j.error}</small>{:else if j.status === 'waiting'}<small class="muted">not finished</small>{/if}
             <div class="row"><button class="small-btn" onclick={() => reuse(j)}>Use again</button>{#if s.enabled}<button class="small-btn" disabled={busy || !ready} onclick={() => more(j)}>More like this</button>{/if}</div>
           </div>
@@ -371,6 +408,11 @@
   .refbox > div { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   .refline { display: flex; align-items: center; gap: 6px; color: #e0c070 !important; } .refline img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
   .refbtn { width: 100%; }
+  .modes { display: flex; gap: 16px; flex-wrap: wrap; }
+  .poses { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pose { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; width: 84px; } .pose.on { border-color: #ffd75e; background: #2a2f45; }
+  .pose img { width: 72px; height: 72px; object-fit: contain; background: #000; border-radius: 4px; } .pose small { font-size: 10px; text-align: center; line-height: 1.1; }
+  .nopose { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; font-size: 26px; background: #0d0f14; border-radius: 4px; }
   .usage { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; background: #161b28; border: 1px solid #2f3850; border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
   .usage a { color: #9fc0f0; }
   .bar { width: 180px; height: 8px; background: #2a3142; border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; background: #5fc07a; }

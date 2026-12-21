@@ -22,7 +22,8 @@ import { z } from 'zod';
 import { AssetLibrary, CATEGORIES, type AssetCategory, type AssetMeta } from './assets.ts';
 import { readJson, StudioError, writeJson } from './projects.ts';
 import { hasSecret, protect, unprotect, type StoredSecret } from './secret.ts';
-import { ComfyProgress, LCM_LORA, LOCAL_MODELS, LocalComfy } from './local-ai.ts';
+import { CHARACTER_FILES, ComfyProgress, LCM_LORA, LOCAL_MODELS, LocalComfy } from './local-ai.ts';
+import { getPose, posePng } from './poses.ts';
 
 export const PROVIDERS = ['puter', 'openrouter', 'comfyui'] as const;
 export type ProviderId = (typeof PROVIDERS)[number];
@@ -64,7 +65,7 @@ const Settings = z.object({
 });
 export type AiSettings = z.infer<typeof Settings>;
 type Stored = AiSettings & { openrouterKey?: StoredSecret; openrouterUser?: string; savedAt?: string };
-export type AiSettingsView = AiSettings & { openrouterConnected: boolean; models: { puter: string[]; openrouter: string[] } };
+export type AiSettingsView = AiSettings & { openrouterConnected: boolean; models: { puter: string[]; openrouter: string[] }; localCharacter: boolean };
 
 export const SettingsPatch = z.object({
   enabled: z.boolean().optional(),
@@ -136,7 +137,9 @@ export function shapeSize(shape: Shape, base = 1024): { width: number; height: n
 // ---------------------------------------------------------------- providers
 
 /** `ref`: a reference image (PNG) to keep the same character/design; `strength` = how much ComfyUI may change it (0.3-0.95). */
-export type GenRequest = { prompt: string; negative: string; shape: Shape; n: number; seed: number; transparent: boolean; ref?: Uint8Array | undefined; strength?: number | undefined };
+export type GenRequest = { prompt: string; negative: string; shape: Shape; n: number; seed: number; transparent: boolean; ref?: Uint8Array | undefined; strength?: number | undefined;
+  /** ComfyUI "Same character, new pose": IP-Adapter weight + optional OpenPose skeleton (PNG at the output size). */
+  character?: { weight: number; pose?: Uint8Array | undefined; poseStrength: number } | undefined };
 export const REF_HINT = 'Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). ';
 const dataUrl = (png: Uint8Array) => `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
 export type GenImage = { data: Uint8Array };
@@ -287,9 +290,41 @@ export function fillWorkflow(src: string, vals: Record<string, string | number>)
   return walk(wf) as Record<string, unknown>;
 }
 
+/**
+ * "Same character, new pose": txt2img where IP-Adapter Plus copies the look of the reference picture and an
+ * OpenPose ControlNet (optional) sets the pose. Needs the ComfyUI_IPAdapter_plus add-on.
+ */
+export function characterWorkflow(o: { checkpoint: string; prompt: string; negative: string; seed: number; width: number; height: number; n: number; steps: number; cfg: number; sampler: string; scheduler: string;
+  lora?: string | undefined; refImage: string; weight: number; files: { clipVision: string; ipadapter: string; controlnet: string }; poseImage?: string | undefined; poseStrength?: number | undefined }): Record<string, unknown> {
+  const model: [string, number] = o.lora ? ['20', 0] : ['4', 0];
+  const clip: [string, number] = o.lora ? ['20', 1] : ['4', 1];
+  const g: Record<string, unknown> = {
+    '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: o.checkpoint } },
+    '10': { class_type: 'LoadImage', inputs: { image: o.refImage } },
+    '30': { class_type: 'CLIPVisionLoader', inputs: { clip_name: o.files.clipVision } },
+    '31': { class_type: 'IPAdapterModelLoader', inputs: { ipadapter_file: o.files.ipadapter } },
+    '32': { class_type: 'IPAdapterAdvanced', inputs: { model, ipadapter: ['31', 0], image: ['10', 0], clip_vision: ['30', 0], weight: o.weight, weight_type: 'linear', combine_embeds: 'concat', start_at: 0, end_at: 1, embeds_scaling: 'V only' } },
+    '5': { class_type: 'EmptyLatentImage', inputs: { width: o.width, height: o.height, batch_size: o.n } },
+    '6': { class_type: 'CLIPTextEncode', inputs: { text: o.prompt, clip } },
+    '7': { class_type: 'CLIPTextEncode', inputs: { text: o.negative, clip } },
+    '3': { class_type: 'KSampler', inputs: { seed: o.seed, steps: o.steps, cfg: o.cfg, sampler_name: o.sampler, scheduler: o.scheduler, denoise: 1, model: ['32', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+    '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
+    '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'tcg', images: ['8', 0] } },
+  };
+  if (o.lora) g['20'] = { class_type: 'LoraLoader', inputs: { lora_name: o.lora, strength_model: 1, strength_clip: 1, model: ['4', 0], clip: ['4', 1] } };
+  if (o.poseImage) {
+    g['40'] = { class_type: 'LoadImage', inputs: { image: o.poseImage } };
+    g['41'] = { class_type: 'ControlNetLoader', inputs: { control_net_name: o.files.controlnet } };
+    g['42'] = { class_type: 'ControlNetApplyAdvanced', inputs: { positive: ['6', 0], negative: ['7', 0], control_net: ['41', 0], image: ['40', 0], strength: o.poseStrength ?? 0.85, start_percent: 0, end_percent: 1 } };
+    const ks = (g['3'] as { inputs: Record<string, unknown> }).inputs;
+    ks.positive = ['42', 0]; ks.negative = ['42', 1];
+  }
+  return g;
+}
+
 export class ComfyUIProvider implements ImageProvider {
   readonly id = 'comfyui' as const;
-  readonly o: AiSettings['comfyui'] & { fetch?: Fetch; pollMs?: number; timeoutMs?: number; lora?: string | undefined };
+  readonly o: AiSettings['comfyui'] & { fetch?: Fetch; pollMs?: number; timeoutMs?: number; lora?: string | undefined; character?: { clipVision: string; ipadapter: string; controlnet: string } | undefined };
   constructor(o: ComfyUIProvider['o']) { this.o = o; }
   get #base() { return this.o.url.replace(/\/$/, ''); }
   get #f() { return this.o.fetch ?? fetch; }
@@ -319,27 +354,38 @@ export class ComfyUIProvider implements ImageProvider {
     const checkpoints = await this.checkpoints().catch(() => []);
     return { ok: true, checkpoints, message: `ComfyUI is running${dev?.name ? ` on ${dev.name}` : ''}${dev?.vram_total ? ` (${Math.round(dev.vram_total / 1073741824)} GB VRAM)` : ''}. ${checkpoints.length} model(s) found.` };
   }
+  async #upload(png: Uint8Array, name: string): Promise<string> {
+    const fd = new FormData();
+    fd.append('image', new Blob([new Uint8Array(png)], { type: 'image/png' }), name);
+    fd.append('overwrite', 'true');
+    let up: Response;
+    try { up = await this.#f(`${this.#base}/upload/image`, { method: 'POST', body: fd, signal: AbortSignal.timeout(30_000) }); }
+    catch { throw new StudioError(`ComfyUI not reachable at ${this.o.url}. Is it running?`, 502); }
+    if (!up.ok) throw new StudioError(`ComfyUI could not take the reference image: ${await readErr(up)}`, 502);
+    const u = await up.json() as { name?: string; subfolder?: string };
+    const f = u.subfolder ? `${u.subfolder}/${u.name}` : u.name;
+    if (!f) throw new StudioError('ComfyUI did not say where it saved the reference image', 502);
+    return f;
+  }
   async generate(req: GenRequest, signal?: AbortSignal): Promise<GenResult> {
     const { width, height } = shapeSize(req.shape, this.o.base);
     let checkpoint = this.o.checkpoint;
     if (!this.o.workflow.trim() && !checkpoint) checkpoint = (await this.checkpoints())[0] ?? '';
     if (!this.o.workflow.trim() && !checkpoint) throw new StudioError('ComfyUI has no checkpoint models. Put one in ComfyUI/models/checkpoints first.', 409);
+    const charMode = !!(req.ref && req.character && this.o.character && !this.o.workflow.trim());
     let refImage: string | undefined;
+    let poseImage: string | undefined;
     if (req.ref) {
-      // resize to the output size so the result has the chosen shape, then upload to ComfyUI's input folder
-      const png = await sharp(req.ref).resize(width, height, { fit: 'cover' }).png().toBuffer();
-      const fd = new FormData();
-      fd.append('image', new Blob([new Uint8Array(png)], { type: 'image/png' }), `tcg-ref-${req.seed}.png`);
-      fd.append('overwrite', 'true');
-      let up: Response;
-      try { up = await this.#f(`${this.#base}/upload/image`, { method: 'POST', body: fd, signal: AbortSignal.timeout(30_000) }); }
-      catch { throw new StudioError(`ComfyUI not reachable at ${this.o.url}. Is it running?`, 502); }
-      if (!up.ok) throw new StudioError(`ComfyUI could not take the reference image: ${await readErr(up)}`, 502);
-      const u = await up.json() as { name?: string; subfolder?: string };
-      refImage = u.subfolder ? `${u.subfolder}/${u.name}` : u.name;
-      if (!refImage) throw new StudioError('ComfyUI did not say where it saved the reference image', 502);
+      // img2img: resize to the output size so the result has the chosen shape. Character mode: a square crop
+      // that keeps the head (IP-Adapter looks at a square), then upload to ComfyUI's input folder
+      const png = charMode ? await sharp(req.ref).resize(512, 512, { fit: 'cover', position: 'north' }).png().toBuffer() : await sharp(req.ref).resize(width, height, { fit: 'cover' }).png().toBuffer();
+      refImage = await this.#upload(png, `tcg-ref-${req.seed}.png`);
     }
-    const graph = this.o.workflow.trim()
+    if (charMode && req.character?.pose) poseImage = await this.#upload(req.character.pose, `tcg-pose-${req.seed}.png`);
+    const graph = charMode
+      ? characterWorkflow({ checkpoint, prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, steps: this.o.steps, cfg: this.o.cfg, sampler: this.o.sampler, scheduler: this.o.scheduler,
+        lora: this.o.lora, refImage: refImage!, weight: req.character!.weight, files: this.o.character!, poseImage, poseStrength: req.character!.poseStrength })
+      : this.o.workflow.trim()
       ? fillWorkflow(this.o.workflow, { prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, ref_image: refImage ?? '', denoise: req.strength ?? 0.6 })
       : defaultWorkflow({ checkpoint, prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, steps: this.o.steps, cfg: this.o.cfg, sampler: this.o.sampler, scheduler: this.o.scheduler, refImage, denoise: req.strength, lora: this.o.lora });
     let r: Response;
@@ -348,7 +394,9 @@ export class ComfyUIProvider implements ImageProvider {
     const j = await r.json().catch(() => ({})) as { prompt_id?: string; error?: { message?: string } | string; node_errors?: Record<string, { errors?: { message?: string; details?: string }[] }> };
     if (!r.ok || !j.prompt_id) {
       const ne = Object.values(j.node_errors ?? {}).flatMap((n) => n.errors ?? []).map((e) => `${e.message ?? ''} ${e.details ?? ''}`.trim())[0];
-      throw new StudioError(`ComfyUI refused the job: ${typeof j.error === 'string' ? j.error : j.error?.message ?? ''}${ne ? ` (${ne})` : ''}`, 502);
+      const msg = `${typeof j.error === 'string' ? j.error : j.error?.message ?? ''}${ne ? ` (${ne})` : ''}`;
+      if (charMode && /IPAdapter|does not exist|not found/i.test(msg)) throw new StudioError(`ComfyUI can't run "Same character" yet: ${msg}. Press Stop in Local AI (so ComfyUI restarts with the add-on) and try again.`, 502);
+      throw new StudioError(`ComfyUI refused the job: ${msg}`, 502);
     }
     const id = j.prompt_id;
     const until = Date.now() + (this.o.timeoutMs ?? 600_000);
@@ -384,7 +432,7 @@ export type Job = {
   prompt: string; fullPrompt: string; negative: string; category: AssetCategory; shape: Shape; n: number; seed: number;
   transparent: boolean; useStyle: boolean; at: string; ms?: number; parent?: string | undefined; error?: string; images: JobImage[];
   /** Reference image used (saved as ref.png in the job folder). */
-  ref?: { from: string; strength: number } | undefined;
+  ref?: { from: string; strength: number; mode?: 'character' | 'picture'; likeness?: number; pose?: string; poseStrength?: number } | undefined;
 };
 export type AiMeta = { provider: ProviderId; model: string; prompt: string; fullPrompt: string; negative: string; seed: number; shape: Shape; at: string; job: string; parent?: string | undefined; ref?: string | undefined };
 
@@ -402,6 +450,13 @@ export const GenerateBody = z.object({
   ref: z.union([z.object({ job: z.string().max(40), i: z.number().int().min(0).max(9) }), z.object({ asset: z.string().max(64) })]).optional(),
   /** ComfyUI only: how much it may change the reference (0.3 = small tweaks, 0.95 = almost new). */
   refStrength: z.number().min(0.3).max(0.95).prefault(0.6),
+  /** ComfyUI only: 'character' = same character, new pose (IP-Adapter + pose); 'picture' = img2img tweaks. */
+  refMode: z.enum(['character', 'picture']).prefault('picture'),
+  /** Character mode: how closely to copy the look (IP-Adapter weight). */
+  likeness: z.number().min(0.3).max(1.3).prefault(0.8),
+  /** Character mode: pose preset id ('' = let the prompt decide). */
+  pose: z.string().max(40).prefault(''),
+  poseStrength: z.number().min(0.3).max(1.2).prefault(0.85),
 });
 
 export type AiOptions = {
@@ -461,7 +516,7 @@ export class AiService {
   /** Settings for the page: never includes the key. */
   async settings(): Promise<AiSettingsView> {
     const { openrouterKey, openrouterUser: _u, savedAt: _s, ...s } = await this.#read();
-    return { ...s, openrouterConnected: hasSecret(openrouterKey), models: { puter: PUTER_MODELS, openrouter: OPENROUTER_MODELS } };
+    return { ...s, openrouterConnected: hasSecret(openrouterKey), models: { puter: PUTER_MODELS, openrouter: OPENROUTER_MODELS }, localCharacter: this.local.hasPack('character') };
   }
   async patch(p: z.infer<typeof SettingsPatch>): Promise<AiSettingsView> {
     const cur = await this.#read();
@@ -484,7 +539,8 @@ export class AiService {
         c.url = this.local.url;
         if (c.fast && existsSync(join(this.local.modelDir('lora'), LCM_LORA))) { lora = LCM_LORA; c.steps = 8; c.cfg = 1.5; c.sampler = 'lcm'; c.scheduler = 'sgm_uniform'; }
       }
-      return new ComfyUIProvider({ ...c, lora, ...(this.o.fetch ? { fetch: this.o.fetch } : {}), ...(this.o.comfyPollMs ? { pollMs: this.o.comfyPollMs } : {}) });
+      const character = c.managed && this.local.hasPack('character') ? { ...CHARACTER_FILES } : undefined;
+      return new ComfyUIProvider({ ...c, lora, character, ...(this.o.fetch ? { fetch: this.o.fetch } : {}), ...(this.o.comfyPollMs ? { pollMs: this.o.comfyPollMs } : {}) });
     }
     throw new StudioError('Puter runs in the Studio page (sign in with Puter there)', 400);
   }
@@ -623,12 +679,19 @@ export class AiService {
       else { const lib = new AssetLibrary(projectDir); const m = await lib.get(body.ref.asset); raw = await readFile(lib.sourcePath(m)); refFrom = `asset ${m.id}`; }
       refPng = new Uint8Array(await sharp(raw, { animated: false }).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).png().toBuffer());
     }
+    const comfy = s.provider === 'comfyui';
+    const charMode = comfy && !!refPng && body.refMode === 'character';
+    if (charMode && !(s.comfyui.managed && this.local.hasPack('character'))) throw new StudioError('"Same character" needs the Same-character pack: AI art, Local AI, press "Get the Same-character pack" first.', 409);
+    const pose = charMode && body.pose ? getPose(body.pose) : undefined;
+    // SD models read the prompt as words: no "use the reference" sentence for ComfyUI; a pose adds its own words
+    const prefix = refPng && !comfy ? REF_HINT : '';
+    const promptText = fullPrompt(style, body.category, body.prompt, body.useStyle) + (pose ? `, ${pose.hint}` : '');
     const model = s.provider === 'puter' ? s.puter.model : s.provider === 'openrouter' ? s.openrouter.model : (s.comfyui.workflow.trim() ? 'custom workflow' : s.comfyui.checkpoint || 'auto');
     const job: Job = {
-      id, project, provider: s.provider, model, status: 'waiting', prompt: body.prompt, fullPrompt: (refPng ? REF_HINT : '') + fullPrompt(style, body.category, body.prompt, body.useStyle),
+      id, project, provider: s.provider, model, status: 'waiting', prompt: body.prompt, fullPrompt: prefix + promptText,
       negative: body.useStyle ? style.negative : '', category: body.category, shape: body.shape, n: body.n, seed: body.seed ?? randomInt(0, 2_147_483_647),
       transparent: body.transparent, useStyle: body.useStyle, at: now.toISOString(), parent: body.parent, images: [],
-      ...(refFrom ? { ref: { from: refFrom, strength: body.refStrength } } : {}),
+      ...(refFrom ? { ref: charMode ? { from: refFrom, strength: body.refStrength, mode: 'character' as const, likeness: body.likeness, ...(pose ? { pose: pose.id, poseStrength: body.poseStrength } : {}) } : { from: refFrom, strength: body.refStrength, ...(comfy ? { mode: 'picture' as const } : {}) } } : {}),
     };
     await mkdir(this.#jobDir(id), { recursive: true });
     if (refPng) await writeFile(join(this.#jobDir(id), 'ref.png'), refPng);
@@ -643,7 +706,12 @@ export class AiService {
         this.#phase = '';
         this.progress.open(s.comfyui.managed ? this.local.url : s.comfyui.url, 'tcg-studio');
       }
-      const r = await (await this.#provider(s)).generate({ prompt: job.fullPrompt, negative: job.negative, shape: job.shape, n: job.n, seed: job.seed, transparent: job.transparent, ref: refPng, strength: job.ref?.strength });
+      let character: GenRequest['character'];
+      if (charMode) {
+        const { width, height } = shapeSize(job.shape, s.comfyui.base);
+        character = { weight: body.likeness, poseStrength: body.poseStrength, pose: pose ? new Uint8Array(await posePng(pose.id, width, height)) : undefined };
+      }
+      const r = await (await this.#provider(s)).generate({ prompt: job.fullPrompt, negative: job.negative, shape: job.shape, n: job.n, seed: job.seed, transparent: job.transparent, ref: refPng, strength: job.ref?.strength, character });
       job.model = r.model;
       await this.#store(job, r.images.map((x) => x.data));
       job.status = 'done';

@@ -6,7 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
-import { AiService, LocalComfy, defaultWorkflow, modelFileName, parseGpu, pickPackage, vramFlags, type LocalModel } from '../src/index.ts';
+import { AiService, GenerateBody, LocalComfy, characterWorkflow, defaultWorkflow, modelFileName, parseGpu, pickPackage, vramFlags, type LocalModel } from '../src/index.ts';
 
 const SMI_Q = 'NVIDIA GeForce RTX 3050 Laptop GPU, 4096, 581.57\r\n';
 const SMI = '| NVIDIA-SMI 581.57   Driver Version: 581.57   CUDA Version: 13.0 |';
@@ -37,6 +37,10 @@ function models(ck: Buffer, lora: Buffer): LocalModel[] {
     { id: 'ck', name: 'Test CK', kind: 'checkpoint', file: 'test-ck.safetensors', url: 'https://hf.test/ck.safetensors', bytes: ck.length, sha256: sha(ck), note: '', licence: '', recommended: true },
     { id: 'lcm-sd15', name: 'LCM', kind: 'lora', file: 'lcm-lora-sdv1-5.safetensors', url: 'https://hf.test/lcm.safetensors', bytes: lora.length, note: '', licence: '', recommended: true },
     { id: 'other', name: 'Other', kind: 'checkpoint', file: 'other.safetensors', url: 'https://hf.test/other.safetensors', bytes: 3, note: '', licence: '', recommended: false },
+    { id: 'node', name: 'IPA node', kind: 'node', file: 'ComfyUI_IPAdapter_plus', url: 'https://codeload.test/ipa.zip', bytes: 0, note: '', licence: '', recommended: false, pack: 'character' },
+    { id: 'cv', name: 'CLIP', kind: 'clip_vision', file: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', url: 'https://hf.test/cv', bytes: 2, note: '', licence: '', recommended: false, pack: 'character' },
+    { id: 'ipa', name: 'IPA', kind: 'ipadapter', file: 'ip-adapter-plus_sd15.safetensors', url: 'https://hf.test/ipa', bytes: 2, note: '', licence: '', recommended: false, pack: 'character' },
+    { id: 'cn', name: 'CN', kind: 'controlnet', file: 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors', url: 'https://hf.test/cn', bytes: 2, note: '', licence: '', recommended: false, pack: 'character' },
   ];
 }
 
@@ -88,6 +92,12 @@ describe('local AI install', () => {
       run: async (cmd, args, onLine) => {
         calls.push([cmd, ...args]);
         if (cmd === 'nvidia-smi') return args.length ? SMI_Q : SMI;
+        if (args.at(-1)!.endsWith('.zip')) { // GitHub zip: one folder <repo>-<commit>
+          const out = args.find((a) => a.startsWith('-o'))!.slice(2);
+          mkdirSync(join(out, 'ComfyUI_IPAdapter_plus-a0f451a'), { recursive: true });
+          writeFileSync(join(out, 'ComfyUI_IPAdapter_plus-a0f451a', '__init__.py'), '');
+          return '';
+        }
         expect(readFileSync(args.at(-1)!)).toEqual(archive); // resumed file is complete
         onLine?.(' 42% 100 - ComfyUI'); onLine?.('100%');
         mkdirSync(join(dir, 'ComfyUI_windows_portable', 'python_embeded'), { recursive: true });
@@ -108,6 +118,7 @@ describe('local AI install', () => {
     expect(st.installed).toBe(true);
     expect(st.version).toBe('v0.49.0');
     expect(st.models.filter((m) => m.installed).map((m) => m.id)).toEqual(['ck', 'lcm-sd15']);
+    expect(st.packs.character).toEqual({ installed: false, bytes: 6 });
     expect(existsSync(join(dir, 'downloads'))).toBe(false); // archive + parts cleaned up
     expect(readFileSync(join(L.modelDir('checkpoint'), 'test-ck.safetensors'))).toEqual(ck);
 
@@ -123,6 +134,17 @@ describe('local AI install', () => {
     await L.removeModel('checkpoint', 'anime.safetensors');
     expect((await L.state()).extraModels).toEqual([]);
     await expect(L.removeModel('checkpoint', '../x.safetensors')).rejects.toThrow();
+
+    // Same-character pack: an add-on zip (unpacked into custom_nodes) + 3 model files
+    Object.assign(files, { 'https://codeload.test/ipa.zip': Buffer.from('zip'), 'https://hf.test/cv': Buffer.from('cv'), 'https://hf.test/ipa': Buffer.from('ip'), 'https://hf.test/cn': Buffer.from('cn') });
+    expect(st2.packs.character.installed).toBe(false);
+    L.installPack('character');
+    const tp = await L.waitTask();
+    expect(tp?.error).toBeUndefined();
+    expect(L.hasPack('character')).toBe(true);
+    expect(existsSync(join(L.modelDir('node'), 'ComfyUI_IPAdapter_plus', '__init__.py'))).toBe(true);
+    expect(readFileSync(join(L.modelDir('clip_vision'), 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors'), 'utf8')).toBe('cv');
+    expect((await L.state()).packs.character.installed).toBe(true);
     await L.remove();
     expect(existsSync(dir)).toBe(false);
   });
@@ -146,8 +168,9 @@ describe('local AI install', () => {
 });
 
 /** Tiny fake ComfyUI that records the graph it was given. */
-async function fakeComfy(): Promise<{ server: Server; port: number; graphs: any[] }> {
+async function fakeComfy(): Promise<{ server: Server; port: number; graphs: any[]; uploads: string[] }> {
   const graphs: any[] = [];
+  const uploads: string[] = [];
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const server = createServer((req, res) => {
     let b = '';
@@ -156,13 +179,14 @@ async function fakeComfy(): Promise<{ server: Server; port: number; graphs: any[
       const j = (d: unknown) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(d));
       if (req.url === '/system_stats') return j({ devices: [{ name: 'cuda:0 RTX 3050', vram_total: 4294967296, vram_free: 3221225472 }] });
       if (req.url === '/prompt') { graphs.push(JSON.parse(b).prompt); return j({ prompt_id: 'p1' }); }
+      if (req.url === '/upload/image') { uploads.push(/filename="([^"]+)"/.exec(b)?.[1] ?? '?'); return j({ name: uploads.at(-1) }); }
       if (req.url?.startsWith('/history/')) return j({ p1: { status: { status_str: 'success' }, outputs: { '9': { images: [{ filename: 'a.png', type: 'output' }] } } } });
       if (req.url?.startsWith('/view')) return res.writeHead(200, { 'content-type': 'image/png' }).end(png);
       res.writeHead(404).end();
     });
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  return { server, port: (server.address() as { port: number }).port, graphs };
+  return { server, port: (server.address() as { port: number }).port, graphs, uploads };
 }
 
 describe('Studio-managed ComfyUI', () => {
@@ -205,7 +229,7 @@ describe('Studio-managed ComfyUI', () => {
     expect(await ai.models()).toEqual(['test-ck.safetensors']);
     expect((await ai.test()).message).toMatch(/starts by itself/);
 
-    const job = await ai.generate(p.id, store.dir(p.id), { prompt: 'a tiger', category: 'cards', shape: 'portrait', n: 1, transparent: false, useStyle: true, refStrength: 0.6 });
+    const job = await ai.generate(p.id, store.dir(p.id), GenerateBody.parse({ prompt: 'a tiger', category: 'cards', shape: 'portrait' }));
     expect(job.status).toBe('done');
     expect(started).not.toBeNull();
     expect(started!).toContain('--lowvram');
@@ -218,13 +242,54 @@ describe('Studio-managed ComfyUI', () => {
 
     // Fast mode off → normal sampler, no LoRA
     await ai.patch({ comfyui: { fast: false } });
-    await ai.generate(p.id, store.dir(p.id), { prompt: 'a tiger', category: 'cards', shape: 'square', n: 1, transparent: false, useStyle: true, refStrength: 0.6 });
+    await ai.generate(p.id, store.dir(p.id), GenerateBody.parse({ prompt: 'a tiger', category: 'cards', shape: 'square' }));
     expect(fc.graphs[1]['20']).toBeUndefined();
     expect(fc.graphs[1]['3'].inputs.steps).toBe(25);
+
+    // Same character, new pose: refused until the pack is there, then IP-Adapter + OpenPose
+    const charBody = GenerateBody.parse({ prompt: 'same warrior', category: 'cards', shape: 'portrait', ref: { job: job.id, i: 0 }, refMode: 'character', pose: 'lunge', likeness: 0.9 });
+    await expect(ai.generate(p.id, store.dir(p.id), charBody)).rejects.toThrow(/Same-character pack/);
+    for (const [kind, f] of [['clip_vision', 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors'], ['ipadapter', 'ip-adapter-plus_sd15.safetensors'], ['controlnet', 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors']] as const) {
+      mkdirSync(L.modelDir(kind), { recursive: true }); writeFileSync(join(L.modelDir(kind), f), 'x');
+    }
+    mkdirSync(join(L.modelDir('node'), 'ComfyUI_IPAdapter_plus'), { recursive: true });
+    writeFileSync(join(L.modelDir('node'), 'ComfyUI_IPAdapter_plus', '__init__.py'), '');
+    expect((await ai.settings()).localCharacter).toBe(true);
+    await ai.patch({ comfyui: { fast: true } });
+    const cj = await ai.generate(p.id, store.dir(p.id), charBody);
+    expect(cj.status).toBe('done');
+    expect(cj.ref).toMatchObject({ mode: 'character', likeness: 0.9, pose: 'lunge' });
+    expect(cj.fullPrompt).not.toContain('Use the reference image');
+    expect(cj.fullPrompt).toContain('lunging forward');
+    const cg = fc.graphs.at(-1);
+    expect(cg['32']).toMatchObject({ class_type: 'IPAdapterAdvanced', inputs: { weight: 0.9, model: ['20', 0] } });
+    expect(cg['42'].class_type).toBe('ControlNetApplyAdvanced');
+    expect(cg['3'].inputs.model).toEqual(['32', 0]);
+    expect(cg['3'].inputs.positive).toEqual(['42', 0]);
+    expect(fc.uploads.slice(-2).map((u) => u.split('-')[1])).toEqual(['ref', 'pose']);
+    // no pose: IP-Adapter only
+    await ai.generate(p.id, store.dir(p.id), { ...charBody, pose: '' });
+    expect(fc.graphs.at(-1)['42']).toBeUndefined();
 
     expect(L.ownsProcess).toBe(true);
     ai.shutdown();
     expect(killed).toBe(true);
     fc.server.close();
+  });
+});
+
+describe('pose presets', () => {
+  it('draws OpenPose skeletons at any size and builds the character graph', async () => {
+    const { POSES, posePng, poseSvg } = await import('../src/poses.ts');
+    expect(POSES.length).toBeGreaterThanOrEqual(10);
+    for (const p of POSES) expect(p.k).toHaveLength(18);
+    const png = await posePng('lunge', 512, 768);
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    expect(poseSvg('standing', 768, 512)).toContain('width="768"');
+    expect(() => poseSvg('nope', 10, 10)).toThrow();
+    const g = characterWorkflow({ checkpoint: 'c', prompt: 'p', negative: 'n', seed: 1, width: 512, height: 768, n: 1, steps: 25, cfg: 6, sampler: 'euler', scheduler: 'normal', refImage: 'r.png', weight: 0.8, files: { clipVision: 'cv', ipadapter: 'ip', controlnet: 'cn' } }) as any;
+    expect(g['32'].inputs.model).toEqual(['4', 0]);
+    expect(g['20']).toBeUndefined();
+    expect(g['3'].inputs.positive).toEqual(['6', 0]);
   });
 });

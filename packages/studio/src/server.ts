@@ -16,7 +16,8 @@ import { exportPack, importPack } from './pack.ts';
 import { ProjectStore, StudioError, readJson } from './projects.ts';
 import { report, validateProject } from './validate.ts';
 import { readAllContent, saveContent, testRules } from './content.ts';
-import { AiService, GenerateBody, SettingsPatch, readStyle, saveStyle, type AiOptions } from './ai.ts';
+import { AiService, GenerateBody, SettingsPatch, readStyle, saveStyle, shapeSize, SHAPES, type AiOptions } from './ai.ts';
+import { poseList, posePng } from './poses.ts';
 
 const LocalModelBody = z.object({ id: z.string().max(40).optional(), url: z.string().max(1000).optional(), name: z.string().max(80).optional(), kind: z.enum(['checkpoint', 'lora']).optional() });
 
@@ -76,6 +77,16 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
     }
     if (a === 'ai') {
       if (id === 'progress' && m === 'GET') return send(res, 200, ai.status());
+      if (id === 'poses' && m === 'GET') {
+        if (!b) return send(res, 200, { poses: poseList() });
+        // skeleton preview: /api/ai/poses/<id>.png?shape=portrait&w=120
+        const shape = SHAPES.find((x) => x === url.searchParams.get('shape')) ?? 'portrait';
+        const full = shapeSize(shape, 512);
+        const w = Math.min(full.width, Math.max(32, Number(url.searchParams.get('w')) || full.width));
+        const png = await posePng(b.replace(/\.png$/, ''), w, Math.round((w * full.height) / full.width));
+        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=3600' }).end(png);
+        return;
+      }
       if (id === 'local') {
         // Studio-managed ComfyUI in .local-ai (install, models, start/stop)
         const L = ai.local;
@@ -84,6 +95,7 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
         if (m === 'POST') {
           if (b === 'install') { L.install(); await ai.useLocal(); return send(res, 200, await L.state()); }
           if (b === 'model') { L.addModel(await json(req, LocalModelBody)); return send(res, 200, await L.state()); }
+          if (b === 'pack') { await json(req, z.object({ pack: z.literal('character') })); L.installPack('character'); return send(res, 200, await L.state()); }
           if (b === 'model-remove') { const q = await json(req, z.object({ kind: z.enum(['checkpoint', 'lora']), file: z.string().max(200) })); await L.removeModel(q.kind, q.file); return send(res, 200, await L.state()); }
           if (b === 'cancel') { L.cancel(); return send(res, 200, await L.state()); }
           if (b === 'start') { await L.ensureRunning((await ai.settings()).comfyui.vram); return send(res, 200, await L.state()); }
