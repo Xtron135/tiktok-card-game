@@ -1,0 +1,28 @@
+{
+  "id": "male-character-idle",
+  "name": "Male Character Idle",
+  "category": "cards",
+  "file": "male-character-idle.png",
+  "format": "png",
+  "width": 832,
+  "height": 1216,
+  "bytes": 1450657,
+  "sha256": "576376d0b7dfa7fdecdc952e2d70c3158f54ce53390aac488335eec202787039",
+  "createdAt": "2026-12-21T10:02:05.779Z",
+  "updatedAt": "2026-12-21T10:02:05.779Z",
+  "source": "ai",
+  "note": "AI (comfyui, FLUX.2 klein 9B), seed 1645140134",
+  "tags": [],
+  "ai": {
+    "provider": "comfyui",
+    "model": "FLUX.2 klein 9B",
+    "prompt": "recreate the same image. Without any logo or anything. Just image.",
+    "fullPrompt": "Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). card illustration of recreate the same image. Without any logo or anything. Just image., centred subject, dramatic action pose, simple background. painted fantasy game art, Malay folklore setting with Cyberpunk SciFi Theme, rich colours, clean shapes, soft rim light",
+    "negative": "",
+    "seed": 1645140134,
+    "shape": "portrait",
+    "at": "2026-12-21T10:00:29.090Z",
+    "job": "20261221100029090-7eb231",
+    "ref": "history 20261221095843708-c050c7 #1"
+  }
+}
