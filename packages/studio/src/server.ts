@@ -95,7 +95,9 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
         if (m === 'POST') {
           if (b === 'install') { L.install(); await ai.useLocal(); return send(res, 200, await L.state()); }
           if (b === 'model') { L.addModel(await json(req, LocalModelBody)); return send(res, 200, await L.state()); }
-          if (b === 'pack') { await json(req, z.object({ pack: z.literal('character') })); L.installPack('character'); return send(res, 200, await L.state()); }
+          if (b === 'pack') { const q = await json(req, z.object({ pack: z.enum(['character-sd15', 'character-sdxl', 'flux']) })); L.installPack(q.pack); return send(res, 200, await L.state()); }
+          if (b === 'pack-remove') { const q = await json(req, z.object({ pack: z.enum(['character-sd15', 'character-sdxl', 'flux']) })); await L.deletePack(q.pack); return send(res, 200, await L.state()); }
+          if (b === 'item-remove') { const q = await json(req, z.object({ id: z.string().max(60) })); await L.deleteItem(q.id); return send(res, 200, await L.state()); }
           if (b === 'model-remove') { const q = await json(req, z.object({ kind: z.enum(['checkpoint', 'lora']), file: z.string().max(200) })); await L.removeModel(q.kind, q.file); return send(res, 200, await L.state()); }
           if (b === 'cancel') { L.cancel(); return send(res, 200, await L.state()); }
           if (b === 'start') { await L.ensureRunning((await ai.settings()).comfyui.vram); return send(res, 200, await L.state()); }
@@ -202,6 +204,7 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
     if (b === 'ai') {
       if (c === 'style' && m === 'GET') { await store.manifest(id); return send(res, 200, await readStyle(dir)); }
       if (c === 'style' && m === 'PUT') { await store.manifest(id); return send(res, 200, await saveStyle(dir, await json(req, z.unknown()))); }
+      if (c === 'preview' && m === 'POST') return send(res, 200, await ai.preview(dir, await json(req, GenerateBody)));
       if (c === 'generate' && m === 'POST') { await store.manifest(id); return send(res, 200, await ai.generate(id, dir, await json(req, GenerateBody))); }
       if (c === 'keep' && m === 'POST') {
         const q = await json(req, z.object({ job: z.string().max(40), i: z.number().int().min(0).max(9), name: z.string().max(100).optional(), category: z.string().max(20).optional() }));

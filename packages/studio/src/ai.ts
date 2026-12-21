@@ -22,7 +22,7 @@ import { z } from 'zod';
 import { AssetLibrary, CATEGORIES, type AssetCategory, type AssetMeta } from './assets.ts';
 import { readJson, StudioError, writeJson } from './projects.ts';
 import { hasSecret, protect, unprotect, type StoredSecret } from './secret.ts';
-import { CHARACTER_FILES, ComfyProgress, LCM_LORA, LOCAL_MODELS, LocalComfy } from './local-ai.ts';
+import { CHARACTER_FILES, ComfyProgress, FLUX_FILES, LCM_LORA, LOCAL_MODELS, LocalComfy, familyOf, type Family } from './local-ai.ts';
 import { getPose, posePng } from './poses.ts';
 
 export const PROVIDERS = ['puter', 'openrouter', 'comfyui'] as const;
@@ -65,7 +65,9 @@ const Settings = z.object({
 });
 export type AiSettings = z.infer<typeof Settings>;
 type Stored = AiSettings & { openrouterKey?: StoredSecret; openrouterUser?: string; savedAt?: string };
-export type AiSettingsView = AiSettings & { openrouterConnected: boolean; models: { puter: string[]; openrouter: string[] }; localCharacter: boolean };
+export type AiSettingsView = AiSettings & { openrouterConnected: boolean; models: { puter: string[]; openrouter: string[] };
+  /** Local AI: family of the chosen model, and whether its "Same character" pack (and pose model) is installed. */
+  localFamily: Family; localCharacter: boolean; localPose: boolean };
 
 export const SettingsPatch = z.object({
   enabled: z.boolean().optional(),
@@ -124,6 +126,42 @@ export function fullPrompt(style: AiStyle, category: string, subject: string, us
   const body = t.includes('{subject}') ? t.replaceAll('{subject}', s) : `${s}, ${t}`;
   return [body, style.style.trim()].filter(Boolean).join('. ');
 }
+
+// ---------------------------------------------------------------- prompt helpers for local (SD) models
+
+export const GENDERS = ['auto', 'any', 'male', 'female'] as const;
+export type Gender = (typeof GENDERS)[number];
+/** 'auto': read it from the words ("male", "man", "boy" / "female", "woman", "girl"). */
+export function resolveGender(g: Gender, text: string): 'any' | 'male' | 'female' {
+  if (g !== 'auto') return g;
+  const t = ` ${text.toLowerCase()} `;
+  const fem = /\b(female|woman|women|girl|lady|queen|princess|heroine|she|her)\b/.test(t);
+  const mal = /\b(male|man|men|boy|guy|king|prince|hero|he|his|him)\b/.test(t);
+  return mal && !fem ? 'male' : fem && !mal ? 'female' : 'any';
+}
+/** Words put first (weighted for SD models, plain for FLUX / online models) and words to avoid. */
+export function genderWords(g: 'any' | 'male' | 'female', family: Family | 'online'): { pre: string; neg: string } {
+  if (g === 'any') return { pre: '', neg: '' };
+  const sd = family === 'sd15' || family === 'sdxl';
+  if (g === 'male') return sd ? { pre: '(1boy, solo male, man:1.3)', neg: '(1girl, woman, female, breasts:1.2)' } : { pre: 'a male character (a man)', neg: '' };
+  return sd ? { pre: '(1girl, solo female, woman:1.3)', neg: '(1boy, man, male, beard:1.2)' } : { pre: 'a female character (a woman)', neg: '' };
+}
+const STOP = new Set(('a an the should be is are was were will would could can may might must it its this that these those there here very really just some for to of on in at by from as about into ' +
+  'please make create draw generate show showing want need like etc little bit inspire inspired main also so then than which who whose while where when has have had do does did i we you they me my our your').split(' '));
+/**
+ * SD 1.5 / SDXL read prompts as short tags; long sentences dilute the important words (e.g. "male").
+ * "A card for basic attack. Male character holding a sword. The attire should be scifi." →
+ * "card basic attack, male character holding sword, attire scifi". Short prompts are left alone.
+ */
+export function toTags(text: string): string {
+  const t = text.trim();
+  if (t.split(/\s+/).length <= 12 && !/[.;!?]\s/.test(t)) return t;
+  return t.split(/[.;:!?\n]+|,|\band\b/i)
+    .map((c) => c.toLowerCase().replace(/[^\p{L}\p{N}\s'()-]/gu, ' ').split(/\s+/).filter((w) => w && !STOP.has(w)).join(' ').trim())
+    .filter((c) => c.length > 1).join(', ');
+}
+/** Image size per local model family (SD 1.5 keeps the user's base, normally 512). */
+export const familyBase = (f: Family, base: number) => (f === 'sdxl' ? 1024 : f === 'flux' ? 768 : base);
 
 export function shapeSize(shape: Shape, base = 1024): { width: number; height: number; aspect: string } {
   const r64 = (n: number) => Math.max(64, Math.round(n / 64) * 64);
@@ -295,7 +333,7 @@ export function fillWorkflow(src: string, vals: Record<string, string | number>)
  * OpenPose ControlNet (optional) sets the pose. Needs the ComfyUI_IPAdapter_plus add-on.
  */
 export function characterWorkflow(o: { checkpoint: string; prompt: string; negative: string; seed: number; width: number; height: number; n: number; steps: number; cfg: number; sampler: string; scheduler: string;
-  lora?: string | undefined; refImage: string; weight: number; files: { clipVision: string; ipadapter: string; controlnet: string }; poseImage?: string | undefined; poseStrength?: number | undefined }): Record<string, unknown> {
+  lora?: string | undefined; refImage: string; weight: number; files: { clipVision: string; ipadapter: string; controlnet?: string | undefined }; poseImage?: string | undefined; poseStrength?: number | undefined }): Record<string, unknown> {
   const model: [string, number] = o.lora ? ['20', 0] : ['4', 0];
   const clip: [string, number] = o.lora ? ['20', 1] : ['4', 1];
   const g: Record<string, unknown> = {
@@ -312,7 +350,7 @@ export function characterWorkflow(o: { checkpoint: string; prompt: string; negat
     '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'tcg', images: ['8', 0] } },
   };
   if (o.lora) g['20'] = { class_type: 'LoraLoader', inputs: { lora_name: o.lora, strength_model: 1, strength_clip: 1, model: ['4', 0], clip: ['4', 1] } };
-  if (o.poseImage) {
+  if (o.poseImage && o.files.controlnet) {
     g['40'] = { class_type: 'LoadImage', inputs: { image: o.poseImage } };
     g['41'] = { class_type: 'ControlNetLoader', inputs: { control_net_name: o.files.controlnet } };
     g['42'] = { class_type: 'ControlNetApplyAdvanced', inputs: { positive: ['6', 0], negative: ['7', 0], control_net: ['41', 0], image: ['40', 0], strength: o.poseStrength ?? 0.85, start_percent: 0, end_percent: 1 } };
@@ -322,9 +360,25 @@ export function characterWorkflow(o: { checkpoint: string; prompt: string; negat
   return g;
 }
 
+/** FLUX schnell from GGUF files (ComfyUI-GGUF add-on): 4 steps, CFG 1, no negative prompt. */
+export function fluxWorkflow(o: { files: { unet: string; t5: string; clipL: string; vae: string }; prompt: string; seed: number; width: number; height: number; n: number; steps: number }): Record<string, unknown> {
+  return {
+    '1': { class_type: 'UnetLoaderGGUF', inputs: { unet_name: o.files.unet } },
+    '2': { class_type: 'DualCLIPLoaderGGUF', inputs: { clip_name1: o.files.t5, clip_name2: o.files.clipL, type: 'flux' } },
+    '3': { class_type: 'VAELoader', inputs: { vae_name: o.files.vae } },
+    '6': { class_type: 'CLIPTextEncode', inputs: { text: o.prompt, clip: ['2', 0] } },
+    '7': { class_type: 'CLIPTextEncode', inputs: { text: '', clip: ['2', 0] } },
+    '5': { class_type: 'EmptySD3LatentImage', inputs: { width: o.width, height: o.height, batch_size: o.n } },
+    '10': { class_type: 'KSampler', inputs: { seed: o.seed, steps: o.steps, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: ['1', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+    '8': { class_type: 'VAEDecode', inputs: { samples: ['10', 0], vae: ['3', 0] } },
+    '9': { class_type: 'SaveImage', inputs: { filename_prefix: 'tcg', images: ['8', 0] } },
+  };
+}
+
 export class ComfyUIProvider implements ImageProvider {
   readonly id = 'comfyui' as const;
-  readonly o: AiSettings['comfyui'] & { fetch?: Fetch; pollMs?: number; timeoutMs?: number; lora?: string | undefined; character?: { clipVision: string; ipadapter: string; controlnet: string } | undefined };
+  readonly o: AiSettings['comfyui'] & { fetch?: Fetch; pollMs?: number; timeoutMs?: number; lora?: string | undefined; character?: { clipVision: string; ipadapter: string; controlnet?: string | undefined } | undefined;
+    family?: Family | undefined; flux?: { unet: string; t5: string; clipL: string; vae: string } | undefined };
   constructor(o: ComfyUIProvider['o']) { this.o = o; }
   get #base() { return this.o.url.replace(/\/$/, ''); }
   get #f() { return this.o.fetch ?? fetch; }
@@ -369,6 +423,7 @@ export class ComfyUIProvider implements ImageProvider {
   }
   async generate(req: GenRequest, signal?: AbortSignal): Promise<GenResult> {
     const { width, height } = shapeSize(req.shape, this.o.base);
+    if (this.o.family === 'flux' && this.o.flux && !this.o.workflow.trim()) return this.#flux(req, width, height, signal);
     let checkpoint = this.o.checkpoint;
     if (!this.o.workflow.trim() && !checkpoint) checkpoint = (await this.checkpoints())[0] ?? '';
     if (!this.o.workflow.trim() && !checkpoint) throw new StudioError('ComfyUI has no checkpoint models. Put one in ComfyUI/models/checkpoints first.', 409);
@@ -381,13 +436,21 @@ export class ComfyUIProvider implements ImageProvider {
       const png = charMode ? await sharp(req.ref).resize(512, 512, { fit: 'cover', position: 'north' }).png().toBuffer() : await sharp(req.ref).resize(width, height, { fit: 'cover' }).png().toBuffer();
       refImage = await this.#upload(png, `tcg-ref-${req.seed}.png`);
     }
-    if (charMode && req.character?.pose) poseImage = await this.#upload(req.character.pose, `tcg-pose-${req.seed}.png`);
+    if (charMode && req.character?.pose && this.o.character?.controlnet) poseImage = await this.#upload(req.character.pose, `tcg-pose-${req.seed}.png`);
     const graph = charMode
       ? characterWorkflow({ checkpoint, prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, steps: this.o.steps, cfg: this.o.cfg, sampler: this.o.sampler, scheduler: this.o.scheduler,
         lora: this.o.lora, refImage: refImage!, weight: req.character!.weight, files: this.o.character!, poseImage, poseStrength: req.character!.poseStrength })
       : this.o.workflow.trim()
       ? fillWorkflow(this.o.workflow, { prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, ref_image: refImage ?? '', denoise: req.strength ?? 0.6 })
       : defaultWorkflow({ checkpoint, prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, steps: this.o.steps, cfg: this.o.cfg, sampler: this.o.sampler, scheduler: this.o.scheduler, refImage, denoise: req.strength, lora: this.o.lora });
+    return this.#queue(graph, charMode, (checkpoint || 'custom workflow') + (this.o.lora && !this.o.workflow.trim() ? ' + fast' : ''), signal);
+  }
+  async #flux(req: GenRequest, width: number, height: number, signal?: AbortSignal): Promise<GenResult> {
+    if (req.ref) throw new StudioError('FLUX can\'t use a reference picture here. Pick a Fast or Quality model for "Same character".', 409);
+    const graph = fluxWorkflow({ files: this.o.flux!, prompt: req.prompt, seed: req.seed, width, height, n: req.n, steps: this.o.steps });
+    return this.#queue(graph, false, 'FLUX.1 schnell', signal);
+  }
+  async #queue(graph: Record<string, unknown>, charMode: boolean, label: string, signal?: AbortSignal): Promise<GenResult> {
     let r: Response;
     try { r = await this.#f(`${this.#base}/prompt`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: 'tcg-studio' }), signal: AbortSignal.timeout(15_000) }); }
     catch { throw new StudioError(`ComfyUI not reachable at ${this.o.url}. Is it running?`, 502); }
@@ -418,7 +481,7 @@ export class ComfyUIProvider implements ImageProvider {
         if (!v.ok) throw new StudioError(`ComfyUI could not send the image (${v.status})`, 502);
         images.push({ data: new Uint8Array(await v.arrayBuffer()) });
       }
-      return { images, model: (checkpoint || 'custom workflow') + (this.o.lora && !this.o.workflow.trim() ? ' + fast' : '') };
+      return { images, model: label };
     }
     throw new StudioError('ComfyUI took too long (10 min)', 504);
   }
@@ -431,6 +494,7 @@ export type Job = {
   id: string; project: string; provider: ProviderId; model: string; status: 'waiting' | 'done' | 'error';
   prompt: string; fullPrompt: string; negative: string; category: AssetCategory; shape: Shape; n: number; seed: number;
   transparent: boolean; useStyle: boolean; at: string; ms?: number; parent?: string | undefined; error?: string; images: JobImage[];
+  gender?: string | undefined;
   /** Reference image used (saved as ref.png in the job folder). */
   ref?: { from: string; strength: number; mode?: 'character' | 'picture'; likeness?: number; pose?: string; poseStrength?: number } | undefined;
 };
@@ -457,6 +521,10 @@ export const GenerateBody = z.object({
   /** Character mode: pose preset id ('' = let the prompt decide). */
   pose: z.string().max(40).prefault(''),
   poseStrength: z.number().min(0.3).max(1.2).prefault(0.85),
+  /** Put the gender first (weighted for SD models) and avoid the other one. */
+  gender: z.enum(GENDERS).prefault('auto'),
+  /** Local SD models: turn long sentences into short tags. */
+  tags: z.boolean().prefault(true),
 });
 
 export type AiOptions = {
@@ -516,7 +584,19 @@ export class AiService {
   /** Settings for the page: never includes the key. */
   async settings(): Promise<AiSettingsView> {
     const { openrouterKey, openrouterUser: _u, savedAt: _s, ...s } = await this.#read();
-    return { ...s, openrouterConnected: hasSecret(openrouterKey), models: { puter: PUTER_MODELS, openrouter: OPENROUTER_MODELS }, localCharacter: this.local.hasPack('character') };
+    const fam = this.#family(s);
+    return { ...s, openrouterConnected: hasSecret(openrouterKey), models: { puter: PUTER_MODELS, openrouter: OPENROUTER_MODELS },
+      localFamily: fam, localCharacter: s.comfyui.managed && this.local.characterPack(fam), localPose: s.comfyui.managed && fam === 'sd15' && this.local.characterPack('sd15') };
+  }
+  /** Family of the chosen local model (decides sizes, sampler and prompt style). */
+  #family(s: AiSettings): Family { return familyOf(s.comfyui.checkpoint); }
+  /** The model file to use: the chosen one if it is on disk, else the first installed one. */
+  #localModel(checkpoint: string): string {
+    const ok = (f: string) => f && (familyOf(f) === 'flux' ? this.local.hasPack('flux') && f === FLUX_FILES.unet : existsSync(join(this.local.modelDir('checkpoint'), f)));
+    if (ok(checkpoint)) return checkpoint;
+    const first = LOCAL_MODELS.find((m) => m.kind === 'checkpoint' && ok(m.file));
+    if (first) return first.file;
+    throw new StudioError(`The model "${checkpoint || '(none)'}" is not downloaded. Pick or download a model in Local AI, 📦 Models.`, 409);
   }
   async patch(p: z.infer<typeof SettingsPatch>): Promise<AiSettingsView> {
     const cur = await this.#read();
@@ -535,12 +615,22 @@ export class AiService {
     if (s.provider === 'comfyui') {
       const c = { ...s.comfyui };
       let lora: string | undefined;
+      let fam: Family = familyOf(c.checkpoint);
+      let character: { clipVision: string; ipadapter: string; controlnet?: string } | undefined;
       if (c.managed) {
         c.url = this.local.url;
-        if (c.fast && existsSync(join(this.local.modelDir('lora'), LCM_LORA))) { lora = LCM_LORA; c.steps = 8; c.cfg = 1.5; c.sampler = 'lcm'; c.scheduler = 'sgm_uniform'; }
+        if (!c.workflow.trim()) {
+          c.checkpoint = this.#localModel(c.checkpoint);
+          fam = familyOf(c.checkpoint);
+          c.base = familyBase(fam, c.base);
+          // settings each family is made for (Lightning: few steps, low CFG; FLUX schnell: 4 steps, CFG 1)
+          if (fam === 'sdxl') { c.steps = 6; c.cfg = 2; c.sampler = 'dpmpp_sde'; c.scheduler = 'karras'; }
+          else if (fam === 'flux') { c.steps = 4; c.cfg = 1; c.sampler = 'euler'; c.scheduler = 'simple'; }
+          else if (c.fast && existsSync(join(this.local.modelDir('lora'), LCM_LORA))) { lora = LCM_LORA; c.steps = 8; c.cfg = 1.5; c.sampler = 'lcm'; c.scheduler = 'sgm_uniform'; }
+        }
+        if (fam !== 'flux' && this.local.characterPack(fam)) character = { ...CHARACTER_FILES[fam] };
       }
-      const character = c.managed && this.local.hasPack('character') ? { ...CHARACTER_FILES } : undefined;
-      return new ComfyUIProvider({ ...c, lora, character, ...(this.o.fetch ? { fetch: this.o.fetch } : {}), ...(this.o.comfyPollMs ? { pollMs: this.o.comfyPollMs } : {}) });
+      return new ComfyUIProvider({ ...c, lora, character, family: fam, flux: fam === 'flux' ? { ...FLUX_FILES } : undefined, ...(this.o.fetch ? { fetch: this.o.fetch } : {}), ...(this.o.comfyPollMs ? { pollMs: this.o.comfyPollMs } : {}) });
     }
     throw new StudioError('Puter runs in the Studio page (sign in with Puter there)', 400);
   }
@@ -680,18 +770,18 @@ export class AiService {
       refPng = new Uint8Array(await sharp(raw, { animated: false }).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).png().toBuffer());
     }
     const comfy = s.provider === 'comfyui';
+    const fam = this.#family(s);
     const charMode = comfy && !!refPng && body.refMode === 'character';
-    if (charMode && !(s.comfyui.managed && this.local.hasPack('character'))) throw new StudioError('"Same character" needs the Same-character pack: AI art, Local AI, press "Get the Same-character pack" first.', 409);
+    if (charMode && fam === 'flux') throw new StudioError('"Same character" does not work with FLUX. Pick a Fast (SD 1.5) or Quality (SDXL) model.', 409);
+    if (charMode && !(s.comfyui.managed && this.local.characterPack(fam))) throw new StudioError(`"Same character" needs the Same character pack for ${fam === 'sdxl' ? 'SDXL' : 'SD 1.5'}: Local AI, 📦 Models, Download.`, 409);
     const pose = charMode && body.pose ? getPose(body.pose) : undefined;
-    // SD models read the prompt as words: no "use the reference" sentence for ComfyUI; a pose adds its own words
-    const prefix = refPng && !comfy ? REF_HINT : '';
-    const promptText = fullPrompt(style, body.category, body.prompt, body.useStyle) + (pose ? `, ${pose.hint}` : '');
+    const pr = this.#prompts(comfy ? fam : 'online', style, body, !!refPng, pose?.hint);
     const model = s.provider === 'puter' ? s.puter.model : s.provider === 'openrouter' ? s.openrouter.model : (s.comfyui.workflow.trim() ? 'custom workflow' : s.comfyui.checkpoint || 'auto');
     const job: Job = {
-      id, project, provider: s.provider, model, status: 'waiting', prompt: body.prompt, fullPrompt: prefix + promptText,
-      negative: body.useStyle ? style.negative : '', category: body.category, shape: body.shape, n: body.n, seed: body.seed ?? randomInt(0, 2_147_483_647),
+      id, project, provider: s.provider, model, status: 'waiting', prompt: body.prompt, fullPrompt: pr.prompt,
+      negative: pr.negative, gender: pr.gender, category: body.category, shape: body.shape, n: body.n, seed: body.seed ?? randomInt(0, 2_147_483_647),
       transparent: body.transparent, useStyle: body.useStyle, at: now.toISOString(), parent: body.parent, images: [],
-      ...(refFrom ? { ref: charMode ? { from: refFrom, strength: body.refStrength, mode: 'character' as const, likeness: body.likeness, ...(pose ? { pose: pose.id, poseStrength: body.poseStrength } : {}) } : { from: refFrom, strength: body.refStrength, ...(comfy ? { mode: 'picture' as const } : {}) } } : {}),
+      ...(refFrom ? { ref: charMode ? { from: refFrom, strength: body.refStrength, mode: 'character' as const, likeness: body.likeness, ...(pose && fam === 'sd15' ? { pose: pose.id, poseStrength: body.poseStrength } : {}) } : { from: refFrom, strength: body.refStrength, ...(comfy ? { mode: 'picture' as const } : {}) } } : {}),
     };
     await mkdir(this.#jobDir(id), { recursive: true });
     if (refPng) await writeFile(join(this.#jobDir(id), 'ref.png'), refPng);
@@ -708,8 +798,8 @@ export class AiService {
       }
       let character: GenRequest['character'];
       if (charMode) {
-        const { width, height } = shapeSize(job.shape, s.comfyui.base);
-        character = { weight: body.likeness, poseStrength: body.poseStrength, pose: pose ? new Uint8Array(await posePng(pose.id, width, height)) : undefined };
+        const { width, height } = shapeSize(job.shape, familyBase(fam, s.comfyui.base));
+        character = { weight: body.likeness, poseStrength: body.poseStrength, pose: pose && fam === 'sd15' ? new Uint8Array(await posePng(pose.id, width, height)) : undefined };
       }
       const r = await (await this.#provider(s)).generate({ prompt: job.fullPrompt, negative: job.negative, shape: job.shape, n: job.n, seed: job.seed, transparent: job.transparent, ref: refPng, strength: job.ref?.strength, character });
       job.model = r.model;
@@ -722,6 +812,31 @@ export class AiService {
     } finally { this.#busy = false; this.#phase = ''; this.progress.close(); this.#lastEnd = Date.now(); job.ms = Date.now() - t0; }
     await this.#saveJob(job);
     return job;
+  }
+
+  /**
+   * What is sent: SD models get short tags + weighted gender words; FLUX and online models get sentences.
+   * Online models also get the "keep the reference" sentence; a pose adds its own words.
+   */
+  #prompts(family: Family | 'online', style: AiStyle, body: z.infer<typeof GenerateBody>, hasRef: boolean, poseHint?: string): { prompt: string; negative: string; gender: 'any' | 'male' | 'female' } {
+    const sd = family === 'sd15' || family === 'sdxl';
+    const gender = resolveGender(body.gender, body.prompt);
+    const g = genderWords(gender, family);
+    const subject = sd && body.tags ? toTags(body.prompt) : body.prompt;
+    const main = fullPrompt(style, body.category, subject, body.useStyle);
+    const prompt = (hasRef && family === 'online' ? REF_HINT : '') + [g.pre, main].filter(Boolean).join(sd ? ', ' : ': ') + (poseHint ? `, ${poseHint}` : '');
+    const negative = family === 'flux' ? '' : [body.useStyle ? style.negative : '', g.neg].filter(Boolean).join(', ');
+    return { prompt, negative, gender };
+  }
+  /** The prompt the next Generate would send (for the "Sent:" line). */
+  async preview(projectDir: string, body: z.infer<typeof GenerateBody>): Promise<{ prompt: string; negative: string; family: Family | 'online' }> {
+    const s = await this.#read();
+    const style = await readStyle(projectDir);
+    const fam: Family | 'online' = s.provider === 'comfyui' ? this.#family(s) : 'online';
+    const charMode = s.provider === 'comfyui' && !!body.ref && body.refMode === 'character';
+    const pose = charMode && body.pose ? getPose(body.pose) : undefined;
+    const pr = this.#prompts(fam, style, body, !!body.ref, pose?.hint);
+    return { prompt: pr.prompt, negative: pr.negative, family: fam };
   }
 
   /** Puter: the page sends the generated images (data: URLs or temporary https URLs). */

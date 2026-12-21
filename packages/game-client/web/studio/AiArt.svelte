@@ -51,9 +51,22 @@
   const charMode = $derived(s?.provider === 'comfyui' && !!s.localCharacter && refMode === 'character');
   $effect(() => { if (refSel && s?.provider === 'comfyui' && s.localCharacter && !poses.length) untrack(() => void call<{ poses: typeof poses }>('GET', 'ai/poses').then((r) => (poses = r.poses)).catch(() => {})); });
   async function getPack() {
-    const r = await act(call('POST', 'ai/local/pack', { pack: 'character' }));
-    if (r) toast.show('Downloading the Same-character pack (about 2.8 GB). Progress is in the Local AI box above.');
+    if (!s || s.localFamily === 'flux') return;
+    const r = await act(call('POST', 'ai/local/pack', { pack: `character-${s.localFamily}` }));
+    if (r) toast.show('Downloading the Same character pack. Progress is in the Local AI box above.');
   }
+  let gender = $state<'auto' | 'any' | 'male' | 'female'>('auto');
+  let tags = $state(true);
+  const sdLocal = $derived(s?.provider === 'comfyui' && s.localFamily !== 'flux');
+  // "Sent:" line: the server builds the real prompt (tags, gender words, pose words)
+  let sent = $state<{ prompt: string; negative: string } | null>(null);
+  let pvTimer: ReturnType<typeof setTimeout> | null = null;
+  $effect(() => {
+    const body = { prompt: prompt.trim() || '…', category, shape, useStyle, gender, tags, ...(refSel ? { ref: refSel.ref, refMode: charMode ? 'character' : 'picture', pose: charMode ? pose : '' } : {}) };
+    void s?.provider; void s?.comfyui.checkpoint; void style;
+    if (pvTimer) clearTimeout(pvTimer);
+    pvTimer = setTimeout(() => { void call<{ prompt: string; negative: string }>('POST', `projects/${project.id}/ai/preview`, body).then((r) => (sent = r)).catch(() => {}); }, 250);
+  });
 
   async function loadAll() {
     const [a, b, c, d] = await Promise.all([
@@ -126,16 +139,6 @@
     const r = await act(call<AiStyle>('PUT', `projects/${project.id}/ai/style`, style), 'Style saved (it travels with the project)');
     if (r) { style = r; styleDirty = false; }
   }
-  const full = $derived.by(() => {
-    const subj = prompt.trim() || '…';
-    const hint = refSel && s?.provider !== 'comfyui' ? 'Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). ' : '';
-    const poseWords = charMode && pose ? `, ${poses.find((p) => p.id === pose)?.hint ?? ''}` : '';
-    if (!useStyle || !style) return hint + subj + poseWords;
-    const t = style.templates[category] ?? '{subject}';
-    const body = t.includes('{subject}') ? t.replaceAll('{subject}', subj) : `${subj}, ${t}`;
-    return hint + [body, style.style.trim()].filter(Boolean).join('. ') + poseWords;
-  });
-
   // ---- generate
   const ready = $derived(!!s?.enabled && (s.provider !== 'puter' || !!puterUser) && (s.provider !== 'openrouter' || s.openrouterConnected));
   async function generate(over: Partial<{ prompt: string; category: string; shape: string; seed: number | undefined; parent: string | undefined }> = {}) {
@@ -146,7 +149,7 @@
     try {
       const sd = over.seed !== undefined ? over.seed : seed.trim() ? Number(seed) : undefined;
       const par = 'parent' in over ? over.parent : parent;
-      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), ...(refSel ? { ref: refSel.ref, refStrength, ...(s.provider === 'comfyui' ? { refMode: charMode ? 'character' : 'picture', likeness, pose: charMode ? pose : '', poseStrength } : {}) } : {}) };
+      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), gender, tags, ...(refSel ? { ref: refSel.ref, refStrength, ...(s.provider === 'comfyui' ? { refMode: charMode ? 'character' : 'picture', likeness, pose: charMode ? pose : '', poseStrength } : {}) } : {}) };
       progress = s.provider === 'comfyui' ? 'ComfyUI is drawing… (first image after starting ComfyUI is slower)' : 'Making the image… (10–60 s)';
       if (s.provider === 'comfyui') {
         const t0 = Date.now();
@@ -306,14 +309,17 @@
                     <button class="pose" class:on={pose === p.id} title={p.hint} onclick={() => (pose = p.id)}><img src="/api/ai/poses/{p.id}.png?shape={shape}&w=96" alt="" /><small>{p.name}</small></button>
                   {/each}
                 </div>
-                {#if pose}<label class="inline">Follow the pose <input type="range" min="0.4" max="1.2" step="0.05" bind:value={poseStrength} /> {Math.round(poseStrength * 100)}%</label>{/if}
+                {#if !s.localPose}<p class="small muted">Quality (SDXL) models: the pose is added as words only (there is no pose skeleton model small enough for 4 GB).</p>{/if}
+                {#if pose && s.localPose}<label class="inline">Follow the pose <input type="range" min="0.4" max="1.2" step="0.05" bind:value={poseStrength} /> {Math.round(poseStrength * 100)}%</label>{/if}
                 <p class="small muted">IP-Adapter copies the character's look (face, hair, outfit, colours) and the pose skeleton sets the body. Describe the action in "What to draw" too, e.g. <i>blocking with the sword, sinister smile</i>. Try 2-4 images: small details (weapon, emblem) can still change.</p>
               {:else}
                 <label class="inline">How much may change <input type="range" min="0.3" max="0.95" step="0.05" bind:value={refStrength} /> {Math.round(refStrength * 100)}%</label>
                 <p class="small muted">Low = small tweaks (same pose), high = new pose but less alike. This copies the picture, not the character.</p>
                 {#if !s.localCharacter}
-                  {#if s.comfyui.managed}
-                    <div class="row"><button class="primary small-btn" onclick={getPack}>⬇ Get the Same-character pack (about 2.8 GB)</button><span class="small muted">Adds <b>Same character, new pose</b>: keeps the look of this character and puts it in a pose you pick (attack, block, cast, kneel…).</span></div>
+                  {#if s.comfyui.managed && s.localFamily === 'flux'}
+                    <p class="small muted">"Same character" does not work with FLUX. Pick a Fast or Quality model in Local AI.</p>
+                  {:else if s.comfyui.managed}
+                    <div class="row"><button class="primary small-btn" onclick={getPack}>⬇ Get the Same character pack ({s.localFamily === 'sdxl' ? 'SDXL' : 'SD 1.5'})</button><span class="small muted">Adds <b>Same character, new pose</b>: keeps the look of this character and puts it in a pose you pick (attack, block, cast, kneel…).</span></div>
                   {:else}<p class="small muted">Tip: install <b>Local AI</b> above to get "Same character, new pose".</p>{/if}
                 {/if}
               {/if}
@@ -331,10 +337,12 @@
         <label>Shape<select bind:value={shape}><option value="square">square</option><option value="portrait">portrait (tall)</option><option value="landscape">landscape (wide)</option></select></label>
         <label>How many<select bind:value={n}>{#each [1, 2, 3, 4] as k}<option value={k}>{k}</option>{/each}</select></label>
         <label>Seed<input placeholder="random" bind:value={seed} size="10" /></label>
+        <label>Gender<select bind:value={gender}><option value="auto">auto (from your words)</option><option value="male">male</option><option value="female">female</option><option value="any">any / not a person</option></select></label>
         <label class="inline"><input type="checkbox" bind:checked={useStyle} /> Use project style</label>
+        {#if sdLocal}<label class="inline" title="SD models understand short tags better than long sentences"><input type="checkbox" bind:checked={tags} /> Short tags (SD)</label>{/if}
         {#if s.provider === 'openrouter'}<label class="inline"><input type="checkbox" bind:checked={transparent} /> Transparent background</label>{/if}
       </div>
-      <p class="small muted full">Sent: <i>{full}</i>{useStyle && style.negative ? ` · avoid: ${style.negative}` : ''}</p>
+      <p class="small muted full">Sent: <i>{sent?.prompt ?? '…'}</i>{sent?.negative ? ` · avoid: ${sent.negative}` : ''}</p>
       <div class="row">
         <button class="primary big" disabled={busy || !prompt.trim() || !ready} onclick={() => generate()}>{busy ? 'Working…' : '✨ Generate'}</button>
         {#if progress}<span class="small">{progress}</span>{/if}

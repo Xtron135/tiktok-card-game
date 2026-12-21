@@ -6,12 +6,15 @@
   let { s, patch }: { s: AiSettings; patch: (p: Record<string, unknown>, ok?: string) => Promise<void> } = $props();
 
   type Gpu = { name: string; vramMB: number; driver: string; cuda: number | null };
-  type Model = { id: string; name: string; kind: string; file: string; bytes: number; note: string; licence: string; recommended: boolean; installed: boolean; pack?: string };
+  type Family = 'sd15' | 'sdxl' | 'flux';
+  type Model = { id: string; name: string; kind: string; file: string; bytes: number; note: string; licence: string; recommended: boolean; installed: boolean; family?: Family };
+  type Pack = { id: 'character-sd15' | 'character-sdxl' | 'flux'; name: string; note: string; family: Family; items: string[]; installed: boolean; bytes: number; missingBytes: number };
+  type Brain = { file: string; name: string; family: Family; ready: boolean; note: string };
   type Task = { kind: string; label: string; phase: string; done: number; total: number; error?: string; startedAt: number; finished?: boolean };
   type State = {
     platformOk: boolean; gpu: Gpu | null; gpuError?: string; package: 'cu130' | 'cu126'; installed: boolean; version: string | null; dir: string;
     diskFreeBytes: number | null; needBytes: number; running: boolean; external: boolean; starting: boolean; port: number; startError?: string;
-    task: Task | null; models: Model[]; packs: { character: { installed: boolean; bytes: number } }; extraModels: { kind: 'checkpoint' | 'lora'; file: string; bytes: number }[];
+    task: Task | null; models: Model[]; packs: Pack[]; brains: Brain[]; usedBytes: number; extraModels: { kind: 'checkpoint' | 'lora'; file: string; bytes: number }[];
   };
   const PKG = { cu130: { label: 'CUDA 13', bytes: 2_061_674_932 }, cu126: { label: 'CUDA 12.6 (older driver)', bytes: 1_953_377_203 } };
   const EXTRACTED = 5_800_000_000;
@@ -32,8 +35,21 @@
   const diskBytes = $derived(st ? EXTRACTED + recommended.reduce((n, m) => n + m.bytes, 0) : 0);
   const enoughDisk = $derived(!st || st.diskFreeBytes == null || st.diskFreeBytes >= st.needBytes);
   const lcm = $derived(st?.models.find((m) => m.id === 'lcm-sd15'));
-  const checkpoints = $derived(st ? [...st.models.filter((m) => m.kind === 'checkpoint' && m.installed).map((m) => m.file), ...st.extraModels.filter((m) => m.kind === 'checkpoint').map((m) => m.file)] : []);
-  const usedBytes = $derived(st ? st.models.filter((m) => m.installed).reduce((n, m) => n + m.bytes, 0) + st.extraModels.reduce((n, m) => n + m.bytes, 0) + (st.installed ? EXTRACTED : 0) : 0);
+  const FAM: Record<Family, string> = { sd15: '⚡ Fast · SD 1.5', sdxl: '✨ Quality · SDXL', flux: '🏆 Best · FLUX (slow)' };
+  const brains = $derived(st?.brains ?? []);
+  const fam = $derived(s.localFamily);
+  const pack = (id: Pack['id']) => st?.packs.find((p) => p.id === id);
+  /** Which installed model families exist (an add-on is only useful with a model of its family). */
+  const haveFam = (f: Family) => brains.some((b) => b.family === f);
+  async function delItem(m: Model) {
+    const inUse = m.file === s.comfyui.checkpoint;
+    if (!confirm(`Delete ${m.name} (${gb(m.bytes)})?${inUse ? '\nIt is the model you use now: the Studio will switch to another installed model.' : ''}\nYou can download it again later.`)) return;
+    if (await post('item-remove', { id: m.id }, `${m.name} deleted`)) await patch({});
+  }
+  async function delPack(p: Pack) {
+    if (!confirm(`Delete ${p.name}?\nParts another installed pack still needs are kept.`)) return;
+    if (await post('pack-remove', { pack: p.id }, `${p.name} deleted`)) await patch({});
+  }
 
   async function load() {
     const r = await call<State>('GET', 'ai/local').catch((e) => { toast.show((e as Error).message, true); return null; });
@@ -73,7 +89,7 @@
   }
   async function start() { toast.show('Starting ComfyUI… (up to a minute the first time)'); await post('start', {}, 'ComfyUI is running ✔'); }
   async function remove() {
-    if (!confirm(`Delete local AI (ComfyUI and all its models, about ${gb(usedBytes)})?\nYour kept images are not affected.`)) return;
+    if (!confirm(`Delete local AI (ComfyUI and all its models, about ${gb(st?.usedBytes)})?\nYour kept images are not affected.`)) return;
     if (await post('remove', {}, 'Local AI removed')) await patch({});
   }
   async function addUrl() {
@@ -140,18 +156,22 @@
         {#if st.startError && !st.running}<p class="small bad">⚠ {st.startError}</p>{/if}
         <div class="row">
           <label>Model<select value={s.comfyui.checkpoint} onchange={(e) => patch({ comfyui: { checkpoint: (e.currentTarget as HTMLSelectElement).value } })}>
-            {#each checkpoints as c}<option value={c}>{c}</option>{/each}
-            {#if s.comfyui.checkpoint && !checkpoints.includes(s.comfyui.checkpoint)}<option value={s.comfyui.checkpoint}>{s.comfyui.checkpoint} (missing)</option>{/if}
+            {#each brains as b}<option value={b.file}>{FAM[b.family]} · {b.name}</option>{/each}
+            {#if s.comfyui.checkpoint && !brains.some((b) => b.file === s.comfyui.checkpoint)}<option value={s.comfyui.checkpoint}>{s.comfyui.checkpoint} (not downloaded)</option>{/if}
           </select></label>
+          {#if fam === 'sd15'}
           <label class="inline" title="LCM LoRA: 8 steps instead of 25">
             <input type="checkbox" checked={s.comfyui.fast} disabled={!lcm?.installed} onchange={(e) => patch({ comfyui: { fast: (e.currentTarget as HTMLInputElement).checked } })} />
             ⚡ Fast mode {lcm?.installed ? '(about 3x faster, a bit softer)' : '(download the LCM LoRA below)'}
           </label>
+          {/if}
           <label>GPU memory<select value={s.comfyui.vram} onchange={(e) => patch({ comfyui: { vram: (e.currentTarget as HTMLSelectElement).value } }, 'Saved. Press Stop, then Generate, to use it.')}>
             <option value="auto">auto (low-VRAM mode on 6 GB or less)</option><option value="low">low-VRAM mode (safest)</option><option value="normal">normal (8 GB+)</option>
           </select></label>
         </div>
-        {#if !s.comfyui.fast || !lcm?.installed}
+        {#if fam === 'sdxl'}<p class="small muted">Quality model: 1024 px, 6 steps, CFG 2 (set automatically). Uses system RAM on a 4 GB GPU, so it is slower than Fast.</p>
+        {:else if fam === 'flux'}<p class="small muted">FLUX schnell: 4 steps, CFG 1 (set automatically), 640x896 portrait. Understands long sentences, so no tag conversion. No "Same character" or negative prompt.</p>{/if}
+        {#if fam === 'sd15' && (!s.comfyui.fast || !lcm?.installed)}
           <div class="row">
             <label>Steps<input type="number" min="1" max="150" value={s.comfyui.steps} onchange={(e) => patch({ comfyui: { steps: Number((e.currentTarget as HTMLInputElement).value) } })} /></label>
             <label>CFG<input type="number" min="1" max="30" step="0.5" value={s.comfyui.cfg} onchange={(e) => patch({ comfyui: { cfg: Number((e.currentTarget as HTMLInputElement).value) } })} /></label>
@@ -160,30 +180,49 @@
         {/if}
       {/if}
 
-      <details>
-        <summary class="small">📦 Models ({checkpoints.length} installed) · disk used {gb(usedBytes)}</summary>
+      <details open={brains.length < 2}>
+        <summary class="small">📦 Models & storage · Local AI uses <b>{gb(st.usedBytes)}</b> · free on this drive {gb(st.diskFreeBytes)}</summary>
         <table class="dl">
           <tbody>
-            <tr>
-              <td><b>🧍 Same-character pack</b> <span class="muted">· IP-Adapter Plus + OpenPose: keeps a character's look and puts it in a new pose (🎯 Use as reference)</span><br />
-                <span class="muted small">{st.models.filter((m) => m.pack === 'character').map((m) => `${m.name} (${m.licence})`).join(' · ')}</span></td>
-              <td>{st.packs.character.installed ? gb(st.models.filter((m) => m.pack === 'character').reduce((n, m) => n + m.bytes, 0)) : gb(st.packs.character.bytes)}</td>
-              <td>{#if st.packs.character.installed}<span class="okc">✔ installed</span>{:else}<button class="small-btn" disabled={working} onclick={() => post('pack', { pack: 'character' })}>⬇ Download</button>{/if}</td>
-            </tr>
-            {#each st.models.filter((m) => !m.pack) as m}
+            <tr class="grp"><td colspan="3">Models (pick one above to draw with)</td></tr>
+            {#each st.models.filter((m) => m.kind === 'checkpoint') as m (m.id)}
               <tr>
-                <td><b>{m.name}</b> <span class="muted">· {m.kind === 'lora' ? 'LoRA' : 'model'} · {m.note}</span><br /><span class="muted small">{m.licence}</span></td>
+                <td><b>{m.name}</b> <span class="fam">{FAM[m.family ?? 'sd15']}</span>{#if m.file === s.comfyui.checkpoint}<span class="okc small"> · in use</span>{/if}<br /><span class="muted small">{m.note} · {m.licence}</span></td>
                 <td>{gb(m.bytes)}</td>
-                <td>{#if m.installed}<span class="okc">✔ installed</span>{:else}<button class="small-btn" disabled={working} onclick={() => post('model', { id: m.id })}>⬇ Download</button>{/if}</td>
+                <td>{#if m.installed}<span class="okc">✔</span> <button class="small-btn danger" disabled={working} onclick={() => delItem(m)}>🗑 Delete</button>{:else}<button class="small-btn" disabled={working} onclick={() => post('model', { id: m.id })}>⬇ Download</button>{/if}</td>
               </tr>
             {/each}
+            {#each st.packs.filter((p) => p.id === 'flux') as p (p.id)}
+              <tr>
+                <td><b>FLUX.1 schnell</b> <span class="fam">{FAM.flux}</span>{#if s.comfyui.checkpoint.endsWith('.gguf')}<span class="okc small"> · in use</span>{/if}<br /><span class="muted small">{st.models.find((m) => m.family === 'flux' && m.kind === 'unet')?.note} Includes: {p.items.map((i) => st!.models.find((m) => m.id === i)?.name).filter(Boolean).join(', ')}. Needs 16 GB RAM.</span></td>
+                <td>{gb(p.installed ? p.bytes : p.missingBytes)}</td>
+                <td>{#if p.installed}<span class="okc">✔</span> <button class="small-btn danger" disabled={working} onclick={() => delPack(p)}>🗑 Delete</button>{:else}<button class="small-btn" disabled={working} onclick={() => post('pack', { pack: p.id })}>⬇ Download</button>{/if}</td>
+              </tr>
+            {/each}
+            <tr class="grp"><td colspan="3">Add-ons (each works with one model family)</td></tr>
+            {#each st.models.filter((m) => m.kind === 'lora') as m (m.id)}
+              <tr>
+                <td><b>{m.name}</b> <span class="fam">for {FAM[m.family ?? 'sd15']}</span>{#if !haveFam(m.family ?? 'sd15')}<span class="bad small"> · needs a {FAM[m.family ?? 'sd15']} model</span>{/if}<br /><span class="muted small">{m.note} · {m.licence}</span></td>
+                <td>{gb(m.bytes)}</td>
+                <td>{#if m.installed}<span class="okc">✔</span> <button class="small-btn danger" disabled={working} onclick={() => delItem(m)}>🗑 Delete</button>{:else}<button class="small-btn" disabled={working} onclick={() => post('model', { id: m.id })}>⬇ Download</button>{/if}</td>
+              </tr>
+            {/each}
+            {#each st.packs.filter((p) => p.id !== 'flux') as p (p.id)}
+              <tr>
+                <td><b>🧍 {p.name}</b> <span class="fam">for {FAM[p.family]}</span>{#if !haveFam(p.family)}<span class="bad small"> · needs a {FAM[p.family]} model</span>{/if}<br />
+                  <span class="muted small">{p.note} Includes: {p.items.map((i) => { const m = st!.models.find((x) => x.id === i); return m ? `${m.name}${m.installed ? ' ✔' : ''}` : ''; }).filter(Boolean).join(', ')}.</span></td>
+                <td>{gb(p.installed ? p.bytes : p.missingBytes)}{#if !p.installed && p.missingBytes < p.bytes}<br /><span class="muted small">(rest already here)</span>{/if}</td>
+                <td>{#if p.installed}<span class="okc">✔</span> <button class="small-btn danger" disabled={working} onclick={() => delPack(p)}>🗑 Delete</button>{:else}<button class="small-btn" disabled={working} onclick={() => post('pack', { pack: p.id })}>⬇ Download</button>{/if}</td>
+              </tr>
+            {/each}
+            {#if st.extraModels.length}<tr class="grp"><td colspan="3">Added by you</td></tr>{/if}
             {#each st.extraModels as m}
-              <tr><td>{m.file} <span class="muted">· {m.kind === 'lora' ? 'LoRA' : 'model'} · added by you</span></td><td>{gb(m.bytes)}</td>
-                <td><button class="small-btn" onclick={() => confirm(`Delete ${m.file}?`) && post('model-remove', { kind: m.kind, file: m.file }, 'Model deleted')}>🗑 Delete</button></td></tr>
+              <tr><td>{m.file} <span class="muted">· {m.kind === 'lora' ? 'LoRA' : 'model'}</span></td><td>{gb(m.bytes)}</td>
+                <td><button class="small-btn danger" onclick={() => confirm(`Delete ${m.file}?`) && post('model-remove', { kind: m.kind, file: m.file }, 'Model deleted')}>🗑 Delete</button></td></tr>
             {/each}
           </tbody>
         </table>
-        <p class="small muted">Add another model by link (a <code>.safetensors</code> file, e.g. from Hugging Face). On a 4 GB GPU use <b>SD 1.5</b> models (about 2 GB); SDXL models are slow or won't fit. Check the model's licence before selling art made with it.</p>
+        <p class="small muted">Add another model by link (a <code>.safetensors</code> file, e.g. from Hugging Face). Names with "XL" are treated as SDXL, others as SD 1.5. Check the model's licence before selling art made with it.</p>
         <div class="row">
           <label class="grow">Link<input placeholder="https://huggingface.co/…/model.safetensors" bind:value={url} /></label>
           <label>Name (optional)<input bind:value={urlName} size="14" /></label>
@@ -210,6 +249,7 @@
   .bar { width: 260px; height: 10px; background: #2a3142; border-radius: 5px; overflow: hidden; } .bar i { display: block; height: 100%; background: #5fc07a; transition: width 0.5s; }
   .dl { border-collapse: collapse; font-size: 12px; width: 100%; } .dl td { padding: 4px 8px 4px 0; border-top: 1px solid #262d3d; vertical-align: top; } .dl .tot td { font-weight: 700; }
   .small-btn { font-size: 12px; padding: 3px 8px; } .danger { color: #f0a060; }
+  .grp td { font-weight: 700; color: #ffd75e; padding-top: 10px; border-top: none; } .fam { font-size: 11px; color: #9fd0a0; margin-left: 4px; }
   .link { background: none; border: none; color: #9fc0f0; padding: 0; cursor: pointer; text-decoration: underline; font-size: 12px; }
   .log { max-height: 220px; overflow: auto; background: #0d0f14; padding: 8px; font-size: 11px; border-radius: 6px; white-space: pre-wrap; margin: 0; }
   details summary { cursor: pointer; }

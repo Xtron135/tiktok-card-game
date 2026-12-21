@@ -6,7 +6,7 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
-import { AiService, GenerateBody, LocalComfy, characterWorkflow, defaultWorkflow, modelFileName, parseGpu, pickPackage, vramFlags, type LocalModel } from '../src/index.ts';
+import { AiService, GenerateBody, LocalComfy, characterWorkflow, defaultWorkflow, modelFileName, parseGpu, pickPackage, vramFlags, type LocalModel, type LocalPack } from '../src/index.ts';
 
 const SMI_Q = 'NVIDIA GeForce RTX 3050 Laptop GPU, 4096, 581.57\r\n';
 const SMI = '| NVIDIA-SMI 581.57   Driver Version: 581.57   CUDA Version: 13.0 |';
@@ -30,6 +30,7 @@ function fakeNet(files: Record<string, Buffer>, seen: { url: string; range?: str
     return new Response(new Uint8Array(f), { status: 200, headers: { 'content-length': String(f.length) } });
   }) as typeof fetch;
 }
+const PACKS: LocalPack[] = [{ id: 'character-sd15', name: 'Char', note: '', family: 'sd15', items: ['node', 'cv', 'ipa', 'cn'] }];
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 function models(ck: Buffer, lora: Buffer): LocalModel[] {
@@ -37,10 +38,10 @@ function models(ck: Buffer, lora: Buffer): LocalModel[] {
     { id: 'ck', name: 'Test CK', kind: 'checkpoint', file: 'test-ck.safetensors', url: 'https://hf.test/ck.safetensors', bytes: ck.length, sha256: sha(ck), note: '', licence: '', recommended: true },
     { id: 'lcm-sd15', name: 'LCM', kind: 'lora', file: 'lcm-lora-sdv1-5.safetensors', url: 'https://hf.test/lcm.safetensors', bytes: lora.length, note: '', licence: '', recommended: true },
     { id: 'other', name: 'Other', kind: 'checkpoint', file: 'other.safetensors', url: 'https://hf.test/other.safetensors', bytes: 3, note: '', licence: '', recommended: false },
-    { id: 'node', name: 'IPA node', kind: 'node', file: 'ComfyUI_IPAdapter_plus', url: 'https://codeload.test/ipa.zip', bytes: 0, note: '', licence: '', recommended: false, pack: 'character' },
-    { id: 'cv', name: 'CLIP', kind: 'clip_vision', file: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', url: 'https://hf.test/cv', bytes: 2, note: '', licence: '', recommended: false, pack: 'character' },
-    { id: 'ipa', name: 'IPA', kind: 'ipadapter', file: 'ip-adapter-plus_sd15.safetensors', url: 'https://hf.test/ipa', bytes: 2, note: '', licence: '', recommended: false, pack: 'character' },
-    { id: 'cn', name: 'CN', kind: 'controlnet', file: 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors', url: 'https://hf.test/cn', bytes: 2, note: '', licence: '', recommended: false, pack: 'character' },
+    { id: 'node', name: 'IPA node', kind: 'node', file: 'ComfyUI_IPAdapter_plus', url: 'https://codeload.test/ipa.zip', bytes: 0, note: '', licence: '', recommended: false },
+    { id: 'cv', name: 'CLIP', kind: 'clip_vision', file: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', url: 'https://hf.test/cv', bytes: 2, note: '', licence: '', recommended: false, family: 'sd15' },
+    { id: 'ipa', name: 'IPA', kind: 'ipadapter', file: 'ip-adapter-plus_sd15.safetensors', url: 'https://hf.test/ipa', bytes: 2, note: '', licence: '', recommended: false, family: 'sd15' },
+    { id: 'cn', name: 'CN', kind: 'controlnet', file: 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors', url: 'https://hf.test/cn', bytes: 2, note: '', licence: '', recommended: false, family: 'sd15' },
   ];
 }
 
@@ -55,6 +56,8 @@ describe('local AI helpers', () => {
     expect(vramFlags('auto', { ...g, vramMB: 12288 })).toEqual([]);
     expect(vramFlags('normal', g)).toEqual([]);
     expect(parseGpu('', '')).toBeNull();
+    expect(parseGpu('RTX 3050, 4096, 621.47', 'no cuda line here')?.cuda).toBe(13);
+    expect(parseGpu('GTX 1060, 6144, 536.23', '')?.cuda).toBeNull();
   });
   it('makes safe model file names', () => {
     expect(modelFileName('https://huggingface.co/a/b/resolve/main/My%20Model_v2.safetensors')).toBe('My_Model_v2.safetensors');
@@ -88,12 +91,13 @@ describe('local AI install', () => {
     writeFileSync(join(dir, 'downloads', 'ComfyUI_windows_portable_nvidia.7z.part'), archive.subarray(0, 1200));
     const calls: string[][] = [];
     const L = new LocalComfy({
-      dir, userdata: join(dir, 'ud'), fetch: fakeNet(files, seen), sevenZipPaths: [], models: models(ck, lora),
+      dir, userdata: join(dir, 'ud'), fetch: fakeNet(files, seen), sevenZipPaths: [], models: models(ck, lora), packs: PACKS,
       run: async (cmd, args, onLine) => {
         calls.push([cmd, ...args]);
         if (cmd === 'nvidia-smi') return args.length ? SMI_Q : SMI;
-        if (args.at(-1)!.endsWith('.zip')) { // GitHub zip: one folder <repo>-<commit>
-          const out = args.find((a) => a.startsWith('-o'))!.slice(2);
+        if (cmd === 'tar') { // GitHub zip: one folder <repo>-<commit>
+          expect(args.slice(0, 1)).toEqual(['-xf']);
+          const out = args.at(-1)!;
           mkdirSync(join(out, 'ComfyUI_IPAdapter_plus-a0f451a'), { recursive: true });
           writeFileSync(join(out, 'ComfyUI_IPAdapter_plus-a0f451a', '__init__.py'), '');
           return '';
@@ -118,7 +122,7 @@ describe('local AI install', () => {
     expect(st.installed).toBe(true);
     expect(st.version).toBe('v0.49.0');
     expect(st.models.filter((m) => m.installed).map((m) => m.id)).toEqual(['ck', 'lcm-sd15']);
-    expect(st.packs.character).toEqual({ installed: false, bytes: 6 });
+    expect(st.packs[0]).toMatchObject({ installed: false, missingBytes: 6 });
     expect(existsSync(join(dir, 'downloads'))).toBe(false); // archive + parts cleaned up
     expect(readFileSync(join(L.modelDir('checkpoint'), 'test-ck.safetensors'))).toEqual(ck);
 
@@ -137,14 +141,17 @@ describe('local AI install', () => {
 
     // Same-character pack: an add-on zip (unpacked into custom_nodes) + 3 model files
     Object.assign(files, { 'https://codeload.test/ipa.zip': Buffer.from('zip'), 'https://hf.test/cv': Buffer.from('cv'), 'https://hf.test/ipa': Buffer.from('ip'), 'https://hf.test/cn': Buffer.from('cn') });
-    expect(st2.packs.character.installed).toBe(false);
-    L.installPack('character');
+    expect(st2.packs[0]!.installed).toBe(false);
+    L.installPack('character-sd15');
     const tp = await L.waitTask();
     expect(tp?.error).toBeUndefined();
-    expect(L.hasPack('character')).toBe(true);
+    expect(L.hasPack('character-sd15')).toBe(true);
     expect(existsSync(join(L.modelDir('node'), 'ComfyUI_IPAdapter_plus', '__init__.py'))).toBe(true);
     expect(readFileSync(join(L.modelDir('clip_vision'), 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors'), 'utf8')).toBe('cv');
-    expect((await L.state()).packs.character.installed).toBe(true);
+    expect((await L.state()).packs[0]!.installed).toBe(true);
+    expect(await L.deletePack('character-sd15')).toEqual(['node', 'cv', 'ipa', 'cn']);
+    expect(L.hasPack('character-sd15')).toBe(false);
+    expect(existsSync(join(L.modelDir('node'), 'ComfyUI_IPAdapter_plus'))).toBe(false);
     await L.remove();
     expect(existsSync(dir)).toBe(false);
   });
@@ -154,7 +161,7 @@ describe('local AI install', () => {
     mkdirSync(join(dir, 'ComfyUI_windows_portable', 'python_embeded'), { recursive: true });
     writeFileSync(join(dir, 'install.json'), JSON.stringify({ version: 'v0.49.0', package: 'cu130' }));
     const ck = Buffer.from('good');
-    const L = new LocalComfy({ dir, userdata: join(dir, 'ud'), fetch: fakeNet({ 'https://hf.test/ck.safetensors': Buffer.from('evil'), 'https://hf.test/lcm.safetensors': Buffer.from('l') }), models: models(ck, Buffer.from('l')),
+    const L = new LocalComfy({ dir, userdata: join(dir, 'ud'), fetch: fakeNet({ 'https://hf.test/ck.safetensors': Buffer.from('evil'), 'https://hf.test/lcm.safetensors': Buffer.from('l') }), models: models(ck, Buffer.from('l')), packs: PACKS,
       run: async (cmd, args) => (cmd === 'nvidia-smi' ? (args.length ? SMI_Q : SMI) : '') });
     L.install();
     expect((await L.waitTask())?.error).toMatch(/damaged/);
@@ -201,7 +208,7 @@ describe('Studio-managed ComfyUI', () => {
     let up = false;
     const realFetch = fetch;
     const L = new LocalComfy({
-      dir, userdata: join(base, 'userdata'), port: fc.port, models: models(Buffer.from('c'), Buffer.from('l')),
+      dir, userdata: join(base, 'userdata'), port: fc.port, models: models(Buffer.from('c'), Buffer.from('l')), packs: PACKS,
       run: async (cmd, args) => (cmd === 'nvidia-smi' ? (args.length ? SMI_Q : SMI) : ''),
       fetch: ((u: any, i: any) => (up || !String(u).endsWith('/system_stats') ? realFetch(u, i) : Promise.reject(new TypeError('refused')))) as typeof fetch,
       spawnComfy: (py, args) => {
@@ -248,7 +255,7 @@ describe('Studio-managed ComfyUI', () => {
 
     // Same character, new pose: refused until the pack is there, then IP-Adapter + OpenPose
     const charBody = GenerateBody.parse({ prompt: 'same warrior', category: 'cards', shape: 'portrait', ref: { job: job.id, i: 0 }, refMode: 'character', pose: 'lunge', likeness: 0.9 });
-    await expect(ai.generate(p.id, store.dir(p.id), charBody)).rejects.toThrow(/Same-character pack/);
+    await expect(ai.generate(p.id, store.dir(p.id), charBody)).rejects.toThrow(/Same character pack/);
     for (const [kind, f] of [['clip_vision', 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors'], ['ipadapter', 'ip-adapter-plus_sd15.safetensors'], ['controlnet', 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors']] as const) {
       mkdirSync(L.modelDir(kind), { recursive: true }); writeFileSync(join(L.modelDir(kind), f), 'x');
     }
@@ -271,6 +278,25 @@ describe('Studio-managed ComfyUI', () => {
     await ai.generate(p.id, store.dir(p.id), { ...charBody, pose: '' });
     expect(fc.graphs.at(-1)['42']).toBeUndefined();
 
+    // Quality (SDXL Lightning): its own size and sampler, LCM not used; Same character without a pose model
+    writeFileSync(join(L.modelDir('checkpoint'), 'DreamShaperXL_Lightning.safetensors'), 'x');
+    await ai.patch({ comfyui: { checkpoint: 'DreamShaperXL_Lightning.safetensors' } });
+    expect((await ai.settings()).localFamily).toBe('sdxl');
+    expect((await ai.settings()).localCharacter).toBe(false);
+    await ai.generate(p.id, store.dir(p.id), GenerateBody.parse({ prompt: 'A card for basic attack. Male character holding cyberpunk sword. The attire should be mixed.', category: 'cards', shape: 'portrait' }));
+    const xg = fc.graphs.at(-1);
+    expect(xg['3'].inputs).toMatchObject({ steps: 6, cfg: 2, sampler_name: 'dpmpp_sde', scheduler: 'karras' });
+    expect(xg['5'].inputs).toMatchObject({ width: 832, height: 1216 });
+    expect(xg['20']).toBeUndefined();
+    expect(xg['6'].inputs.text).toMatch(/^\(1boy, solo male, man:1\.3\), .*male character holding cyberpunk sword, attire mixed/);
+    expect(xg['7'].inputs.text).toContain('(1girl, woman, female, breasts:1.2)');
+    await expect(ai.generate(p.id, store.dir(p.id), charBody)).rejects.toThrow(/pack for SDXL/);
+
+    // a deleted model falls back to an installed one
+    await ai.patch({ comfyui: { checkpoint: 'gone.safetensors' } });
+    await ai.generate(p.id, store.dir(p.id), GenerateBody.parse({ prompt: 'x', shape: 'square' }));
+    expect(fc.graphs.at(-1)['4'].inputs.ckpt_name).toBe('DreamShaperXL_Lightning.safetensors');
+
     expect(L.ownsProcess).toBe(true);
     ai.shutdown();
     expect(killed).toBe(true);
@@ -291,5 +317,27 @@ describe('pose presets', () => {
     expect(g['32'].inputs.model).toEqual(['4', 0]);
     expect(g['20']).toBeUndefined();
     expect(g['3'].inputs.positive).toEqual(['6', 0]);
+  });
+});
+
+describe('prompts for local models', () => {
+  it('turns long sentences into tags and reads the gender', async () => {
+    const { toTags, resolveGender, genderWords, familyOf, fluxWorkflow } = await import('../src/index.ts');
+    expect(toTags('a fire tiger')).toBe('a fire tiger');
+    expect(toTags('A card for basic attack. Male character holding cyberpunk sword. The attire should be mixed, scifi theme main with a little design touch of traditional malay attire. Background should inspire on dark dystopian.'))
+      .toBe('card basic attack, male character holding cyberpunk sword, attire mixed, scifi theme with design touch traditional malay attire, background dark dystopian');
+    expect(resolveGender('auto', 'Male character holding a sword')).toBe('male');
+    expect(resolveGender('auto', 'a female knight')).toBe('female');
+    expect(resolveGender('auto', 'a tiger spirit')).toBe('any');
+    expect(resolveGender('female', 'a man')).toBe('female');
+    expect(genderWords('male', 'flux')).toEqual({ pre: 'a male character (a man)', neg: '' });
+    expect(genderWords('any', 'sd15')).toEqual({ pre: '', neg: '' });
+    expect(familyOf('DreamShaperXL_Lightning.safetensors')).toBe('sdxl');
+    expect(familyOf('juggernautXL_v9.safetensors')).toBe('sdxl');
+    expect(familyOf('flux1-schnell-Q4_K_S.gguf')).toBe('flux');
+    expect(familyOf('anything-v5.safetensors')).toBe('sd15');
+    const g = fluxWorkflow({ files: { unet: 'u.gguf', t5: 't5.gguf', clipL: 'c.safetensors', vae: 'ae.safetensors' }, prompt: 'p', seed: 1, width: 640, height: 896, n: 1, steps: 4 }) as any;
+    expect(g['1'].class_type).toBe('UnetLoaderGGUF');
+    expect(g['10'].inputs).toMatchObject({ cfg: 1, steps: 4 });
   });
 });

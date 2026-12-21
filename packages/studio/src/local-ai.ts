@@ -37,28 +37,66 @@ export const COMFY_EXTRACTED_BYTES = 5_800_000_000;
 const SEVEN_ZR_URL = 'https://www.7-zip.org/a/7zr.exe';
 const PORTABLE = 'ComfyUI_windows_portable';
 
-export type ModelKind = 'checkpoint' | 'lora' | 'clip_vision' | 'ipadapter' | 'controlnet' | 'node';
-/** `node`: a ComfyUI custom node, downloaded as a zip and unpacked into custom_nodes/<file>. `pack`: installed together by one button. */
-export type LocalModel = { id: string; name: string; kind: ModelKind; file: string; url: string; bytes: number; sha256?: string; note: string; licence: string; recommended: boolean; pack?: 'character' };
-/** Curated models (SD 1.5 family: fits a 4 GB GPU). Users can add any other .safetensors by URL. */
+export type ModelKind = 'checkpoint' | 'lora' | 'clip_vision' | 'ipadapter' | 'controlnet' | 'node' | 'unet' | 'text_encoder' | 'vae';
+/** Model family: decides sizes, sampler settings and which add-ons work. */
+export type Family = 'sd15' | 'sdxl' | 'flux';
+export const FAMILY_LABEL: Record<Family, string> = { sd15: 'Fast (SD 1.5)', sdxl: 'Quality (SDXL Lightning)', flux: 'Best (FLUX schnell, slow)' };
+/** `node`: a ComfyUI add-on, downloaded as a zip and unpacked into custom_nodes/<file> (+ `pip` packages for ComfyUI's Python). */
+export type LocalModel = { id: string; name: string; kind: ModelKind; file: string; url: string; bytes: number; sha256?: string; note: string; licence: string; recommended: boolean; family?: Family; pip?: string[] };
+export type PackId = 'character-sd15' | 'character-sdxl' | 'flux';
+/** Items installed together by one button. Shared items (e.g. CLIP Vision) are only deleted when no other installed pack needs them. */
+export type LocalPack = { id: PackId; name: string; note: string; family: Family; items: string[] };
+const HF = 'https://huggingface.co';
+/** Curated models. Users can add any other .safetensors by URL. */
 export const LOCAL_MODELS: LocalModel[] = [
-  { id: 'dreamshaper8', name: 'DreamShaper 8', kind: 'checkpoint', file: 'DreamShaper_8_pruned.safetensors', url: 'https://huggingface.co/Lykon/DreamShaper/resolve/main/DreamShaper_8_pruned.safetensors',
-    bytes: 2_132_625_894, sha256: '879db523c30d3b9017143d56705015e15a2cb5628762c11d086fed9538abd7fd', note: 'Painted fantasy / semi-realistic. Good all-rounder for cards, monsters and backgrounds.', licence: 'CreativeML OpenRAIL-M (see civitai.com/models/4384)', recommended: true },
-  { id: 'lcm-sd15', name: 'LCM LoRA (Fast mode)', kind: 'lora', file: 'lcm-lora-sdv1-5.safetensors', url: 'https://huggingface.co/latent-consistency/lcm-lora-sdv1-5/resolve/main/pytorch_lora_weights.safetensors',
+  { id: 'dreamshaper8', name: 'DreamShaper 8', kind: 'checkpoint', family: 'sd15', file: 'DreamShaper_8_pruned.safetensors', url: `${HF}/Lykon/DreamShaper/resolve/main/DreamShaper_8_pruned.safetensors`,
+    bytes: 2_132_625_894, sha256: '879db523c30d3b9017143d56705015e15a2cb5628762c11d086fed9538abd7fd', note: 'Fast. Painted fantasy / semi-realistic. 512 px, 4-15 s on a 4 GB GPU.', licence: 'CreativeML OpenRAIL-M (civitai.com/models/4384)', recommended: true },
+  { id: 'lcm-sd15', name: 'LCM LoRA (Fast mode)', kind: 'lora', family: 'sd15', file: 'lcm-lora-sdv1-5.safetensors', url: `${HF}/latent-consistency/lcm-lora-sdv1-5/resolve/main/pytorch_lora_weights.safetensors`,
     bytes: 134_621_556, note: 'Makes SD 1.5 models draw in 6-8 steps instead of 25 (about 3x faster), slightly softer detail.', licence: 'OpenRAIL++', recommended: true },
-  // "Same character, new pose" pack: IP-Adapter Plus keeps the look of the reference, OpenPose ControlNet sets the pose
-  { id: 'ipadapter-node', name: 'IPAdapter Plus (ComfyUI add-on)', kind: 'node', file: 'ComfyUI_IPAdapter_plus', url: 'https://codeload.github.com/cubiq/ComfyUI_IPAdapter_plus/zip/a0f451a5113cf9becb0847b92884cb10cbdec0ef',
-    bytes: 0, note: 'ComfyUI nodes that read a reference picture (pinned version, April 2025).', licence: 'GPL-3.0', recommended: false, pack: 'character' },
-  { id: 'clip-vision-h', name: 'CLIP Vision ViT-H', kind: 'clip_vision', file: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', url: 'https://huggingface.co/h94/IP-Adapter/resolve/main/models/image_encoder/model.safetensors',
-    bytes: 2_528_373_448, note: 'Looks at the reference picture for IP-Adapter.', licence: 'MIT', recommended: false, pack: 'character' },
-  { id: 'ipadapter-plus-sd15', name: 'IP-Adapter Plus (SD 1.5)', kind: 'ipadapter', file: 'ip-adapter-plus_sd15.safetensors', url: 'https://huggingface.co/h94/IP-Adapter/resolve/main/models/ip-adapter-plus_sd15.safetensors',
-    bytes: 98_183_288, note: 'Keeps the character\'s look (face, hair, outfit, colours) from the reference.', licence: 'Apache-2.0', recommended: false, pack: 'character' },
-  { id: 'openpose-sd15', name: 'OpenPose ControlNet (SD 1.5, Control-LoRA)', kind: 'controlnet', file: 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors', url: 'https://huggingface.co/comfyanonymous/ControlNet-v1-1_fp16_safetensors/resolve/main/control_lora_rank128_v11p_sd15_openpose_fp16.safetensors',
-    bytes: 136_000_000, note: 'Puts the character in the pose you pick. Small version, kind to 4 GB GPUs.', licence: 'OpenRAIL', recommended: false, pack: 'character' },
+  { id: 'dreamshaperxl-lightning', name: 'DreamShaper XL Lightning', kind: 'checkpoint', family: 'sdxl', file: 'DreamShaperXL_Lightning.safetensors', url: `${HF}/Lykon/dreamshaper-xl-lightning/resolve/main/DreamShaperXL_Lightning.safetensors`,
+    bytes: 6_938_040_682, note: 'Quality. Same painted style, sharper, follows prompts much better (gender, clothes, objects). 1024 px, 6 steps; roughly 30-90 s on a 4 GB GPU (uses system RAM).', licence: 'CreativeML OpenRAIL++-M', recommended: false },
+  // FLUX schnell (GGUF Q4, fits 4 GB VRAM + 16 GB RAM)
+  { id: 'gguf-node', name: 'ComfyUI-GGUF (add-on)', kind: 'node', file: 'ComfyUI-GGUF', url: 'https://codeload.github.com/city96/ComfyUI-GGUF/zip/6ea2651e7df66d7585f6ffee804b20e92fb38b8a',
+    bytes: 0, pip: ['gguf>=0.13.0', 'sentencepiece', 'protobuf'], note: 'Loads compressed (GGUF) models (pinned version, Jan 2026).', licence: 'Apache-2.0', recommended: false },
+  { id: 'flux-schnell-q4', name: 'FLUX.1 schnell (GGUF Q4_K_S)', kind: 'unet', family: 'flux', file: 'flux1-schnell-Q4_K_S.gguf', url: `${HF}/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q4_K_S.gguf`,
+    bytes: 6_780_000_000, note: 'Best prompt understanding and hands; 4 steps but heavy: roughly 1-3 min per image on a 4 GB GPU.', licence: 'Apache-2.0', recommended: false },
+  { id: 't5-q4', name: 'T5-XXL text encoder (GGUF Q4_K_M)', kind: 'text_encoder', file: 't5-v1_1-xxl-encoder-Q4_K_M.gguf', url: `${HF}/city96/t5-v1_1-xxl-encoder-gguf/resolve/main/t5-v1_1-xxl-encoder-Q4_K_M.gguf`,
+    bytes: 2_900_000_000, note: 'Reads the prompt for FLUX.', licence: 'Apache-2.0', recommended: false },
+  { id: 'clip-l', name: 'CLIP-L text encoder', kind: 'text_encoder', file: 'clip_l.safetensors', url: `${HF}/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors`,
+    bytes: 246_144_152, note: 'Second prompt reader for FLUX.', licence: 'MIT', recommended: false },
+  { id: 'flux-vae', name: 'FLUX VAE', kind: 'vae', file: 'ae.safetensors', url: `${HF}/Comfy-Org/Lumina_Image_2.0_Repackaged/resolve/main/split_files/vae/ae.safetensors`,
+    bytes: 335_304_388, note: 'Turns FLUX output into pixels.', licence: 'Apache-2.0', recommended: false },
+  // "Same character, new pose": IP-Adapter keeps the look of the reference, OpenPose ControlNet sets the pose (SD 1.5)
+  { id: 'ipadapter-node', name: 'IPAdapter Plus (add-on)', kind: 'node', file: 'ComfyUI_IPAdapter_plus', url: 'https://codeload.github.com/cubiq/ComfyUI_IPAdapter_plus/zip/a0f451a5113cf9becb0847b92884cb10cbdec0ef',
+    bytes: 0, note: 'ComfyUI nodes that read a reference picture (pinned version, April 2025).', licence: 'GPL-3.0', recommended: false },
+  { id: 'clip-vision-h', name: 'CLIP Vision ViT-H', kind: 'clip_vision', file: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', url: `${HF}/h94/IP-Adapter/resolve/main/models/image_encoder/model.safetensors`,
+    bytes: 2_528_373_448, note: 'Looks at the reference picture (shared by the SD 1.5 and SDXL packs).', licence: 'MIT', recommended: false },
+  { id: 'ipadapter-plus-sd15', name: 'IP-Adapter Plus (SD 1.5)', kind: 'ipadapter', family: 'sd15', file: 'ip-adapter-plus_sd15.safetensors', url: `${HF}/h94/IP-Adapter/resolve/main/models/ip-adapter-plus_sd15.safetensors`,
+    bytes: 98_183_288, note: 'Keeps the character\'s look from the reference.', licence: 'Apache-2.0', recommended: false },
+  { id: 'openpose-sd15', name: 'OpenPose Control-LoRA (SD 1.5)', kind: 'controlnet', family: 'sd15', file: 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors', url: `${HF}/comfyanonymous/ControlNet-v1-1_fp16_safetensors/resolve/main/control_lora_rank128_v11p_sd15_openpose_fp16.safetensors`,
+    bytes: 136_000_000, note: 'Puts the character in the pose you pick. Small version, kind to 4 GB GPUs.', licence: 'OpenRAIL', recommended: false },
+  { id: 'ipadapter-plus-sdxl', name: 'IP-Adapter Plus (SDXL, ViT-H)', kind: 'ipadapter', family: 'sdxl', file: 'ip-adapter-plus_sdxl_vit-h.safetensors', url: `${HF}/h94/IP-Adapter/resolve/main/sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors`,
+    bytes: 848_000_000, note: 'Keeps the character\'s look with SDXL models.', licence: 'Apache-2.0', recommended: false },
 ];
-/** Files the "Same character" workflow needs (names inside ComfyUI's model folders). */
-export const CHARACTER_FILES = { clipVision: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', ipadapter: 'ip-adapter-plus_sd15.safetensors', controlnet: 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors' } as const;
+export const LOCAL_PACKS: LocalPack[] = [
+  { id: 'flux', name: 'FLUX schnell (Best, slow)', family: 'flux', note: 'Model + text encoders + VAE + GGUF add-on.', items: ['gguf-node', 'flux-schnell-q4', 't5-q4', 'clip-l', 'flux-vae'] },
+  { id: 'character-sd15', name: 'Same character pack (SD 1.5)', family: 'sd15', note: 'Same character, new pose with Fast models: look from the reference + 12 pose presets.', items: ['ipadapter-node', 'clip-vision-h', 'ipadapter-plus-sd15', 'openpose-sd15'] },
+  { id: 'character-sdxl', name: 'Same character pack (SDXL)', family: 'sdxl', note: 'Same character with Quality models. The pose comes from your words (no pose skeleton for SDXL: the SDXL pose model is too big for 4 GB).', items: ['ipadapter-node', 'clip-vision-h', 'ipadapter-plus-sdxl'] },
+];
+/** Files the "Same character" workflow needs, per family (no pose model for SDXL). */
+export const CHARACTER_FILES: Record<'sd15' | 'sdxl', { clipVision: string; ipadapter: string; controlnet?: string }> = {
+  sd15: { clipVision: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', ipadapter: 'ip-adapter-plus_sd15.safetensors', controlnet: 'control_lora_rank128_v11p_sd15_openpose_fp16.safetensors' },
+  sdxl: { clipVision: 'CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors', ipadapter: 'ip-adapter-plus_sdxl_vit-h.safetensors' },
+};
+export const FLUX_FILES = { unet: 'flux1-schnell-Q4_K_S.gguf', t5: 't5-v1_1-xxl-encoder-Q4_K_M.gguf', clipL: 'clip_l.safetensors', vae: 'ae.safetensors' } as const;
 export const LCM_LORA = 'lcm-lora-sdv1-5.safetensors';
+/** Family of a model file: curated list first, then the name (…XL… = SDXL, .gguf = FLUX), else SD 1.5. */
+export function familyOf(file: string, models: LocalModel[] = LOCAL_MODELS): Family {
+  const m = models.find((x) => x.file === file && x.family);
+  if (m?.family) return m.family;
+  if (/\.gguf$/i.test(file) || /flux/i.test(file)) return 'flux';
+  return /xl|sdxl|pony|illustrious/i.test(file) ? 'sdxl' : 'sd15';
+}
 /** Free space needed for a fresh install with the recommended models (archive + extracted + models + margin). */
 export function installNeedBytes(pkg: PackageId): number {
   return COMFY_PACKAGES[pkg].bytes + COMFY_EXTRACTED_BYTES + LOCAL_MODELS.filter((m) => m.recommended).reduce((n, m) => n + m.bytes, 0) + 1_000_000_000;
@@ -72,7 +110,9 @@ export function parseGpu(query: string, plain: string): Gpu | null {
   const [name, mem, driver] = line.split(',').map((x) => x.trim());
   if (!name) return null;
   const m = /CUDA Version:\s*(\d+)\.(\d+)/i.exec(plain);
-  return { name, vramMB: Number(mem) || 0, driver: driver ?? '', cuda: m ? Number(`${m[1]}.${m[2]}`) : null };
+  // no CUDA line (newer nvidia-smi layouts): drivers 580+ support CUDA 13
+  const major = Number((driver ?? '').split('.')[0]) || 0;
+  return { name, vramMB: Number(mem) || 0, driver: driver ?? '', cuda: m ? Number(`${m[1]}.${m[2]}`) : major >= 580 ? 13 : null };
 }
 /** CUDA 13 build needs a driver that reports CUDA 13+; anything older gets the 12.6 build. */
 export const pickPackage = (gpu: Gpu | null): PackageId => (gpu?.cuda != null && gpu.cuda >= 13 ? 'cu130' : 'cu126');
@@ -98,7 +138,10 @@ export type LocalState = {
   running: boolean; external: boolean; starting: boolean; port: number; startError?: string;
   task: Task | null;
   models: (LocalModel & { installed: boolean })[];
-  packs: { character: { installed: boolean; bytes: number } };
+  packs: (LocalPack & { installed: boolean; bytes: number; missingBytes: number })[];
+  /** Models you can pick to draw with (checkpoints, and FLUX once its pack is complete). */
+  brains: { file: string; name: string; family: Family; ready: boolean; note: string }[];
+  usedBytes: number;
   /** Models on disk that are not in the curated list (added by URL or by hand). */
   extraModels: { kind: 'checkpoint' | 'lora'; file: string; bytes: number }[];
 };
@@ -117,8 +160,9 @@ export type LocalOptions = {
   /** Tests: where an installed 7-Zip would be. */
   sevenZipPaths?: string[];
   startTimeoutMs?: number;
-  /** Tests: replaces the curated model list. */
+  /** Tests: replaces the curated model list / packs. */
   models?: LocalModel[];
+  packs?: LocalPack[];
 };
 
 const defaultRun: Runner = (cmd, args, onLine, signal) => new Promise((ok, fail) => {
@@ -145,13 +189,18 @@ export class LocalComfy {
   get #platformOk(): boolean { return (this.o.platform ?? process.platform) === 'win32' || !!this.o.run; }
   modelDir(kind: ModelKind): string {
     if (kind === 'node') return join(this.portableDir, 'ComfyUI', 'custom_nodes');
-    return join(this.portableDir, 'ComfyUI', 'models', ({ checkpoint: 'checkpoints', lora: 'loras', clip_vision: 'clip_vision', ipadapter: 'ipadapter', controlnet: 'controlnet' } as const)[kind]);
+    return join(this.portableDir, 'ComfyUI', 'models', ({ checkpoint: 'checkpoints', lora: 'loras', clip_vision: 'clip_vision', ipadapter: 'ipadapter', controlnet: 'controlnet', unet: 'diffusion_models', text_encoder: 'text_encoders', vae: 'vae' } as const)[kind]);
   }
   isInstalled(m: Pick<LocalModel, 'kind' | 'file'>): boolean {
     return m.kind === 'node' ? existsSync(join(this.modelDir('node'), m.file, '__init__.py')) : existsSync(join(this.modelDir(m.kind), m.file));
   }
+  get packs(): LocalPack[] { return this.o.packs ?? LOCAL_PACKS; }
+  #pack(id: string): LocalPack { const p = this.packs.find((x) => x.id === id); if (!p) throw new StudioError('Unknown pack'); return p; }
+  #items(p: LocalPack): LocalModel[] { return p.items.map((id) => this.models.find((m) => m.id === id)).filter((m): m is LocalModel => !!m); }
   /** Everything of a pack is on disk (quick, no GPU check). */
-  hasPack(pack: 'character'): boolean { const ms = this.models.filter((m) => m.pack === pack); return ms.length > 0 && ms.every((m) => this.isInstalled(m)); }
+  hasPack(id: PackId): boolean { const ms = this.#items(this.#pack(id)); return ms.length > 0 && ms.every((m) => this.isInstalled(m)); }
+  /** The "Same character" pack for a family, if it exists and is installed. */
+  characterPack(f: Family): boolean { return f !== 'flux' && this.packs.some((p) => p.id === `character-${f}`) && this.hasPack(`character-${f}` as PackId); }
   get logFile(): string { return join(this.o.userdata, 'ai', 'comfyui.log'); }
 
   async gpu(force = false): Promise<{ gpu: Gpu | null; error?: string }> {
@@ -201,11 +250,52 @@ export class LocalComfy {
       running: up, external: up && !mine, starting: !!this.#starting, port: this.port, ...(this.#startError ? { startError: this.#startError } : {}),
       task: this.#task,
       models: this.models.map((m) => ({ ...m, installed: m.kind === 'checkpoint' || m.kind === 'lora' ? have.has(m.file) : this.isInstalled(m) })),
-      packs: { character: { installed: this.hasPack('character'), bytes: this.models.filter((m) => m.pack === 'character' && !this.isInstalled(m)).reduce((n, m) => n + m.bytes, 0) } },
+      packs: this.packs.map((p) => { const it = this.#items(p); return { ...p, installed: this.hasPack(p.id), bytes: it.reduce((n, m) => n + m.bytes, 0), missingBytes: it.filter((m) => !this.isInstalled(m)).reduce((n, m) => n + m.bytes, 0) }; }),
+      brains: [
+        ...this.models.filter((m) => m.kind === 'checkpoint' && have.has(m.file)).map((m) => ({ file: m.file, name: m.name, family: m.family ?? familyOf(m.file), ready: true, note: m.note })),
+        ...(this.packs.some((p) => p.id === 'flux') && this.hasPack('flux') ? [{ file: FLUX_FILES.unet, name: 'FLUX.1 schnell', family: 'flux' as const, ready: true, note: this.models.find((m) => m.file === FLUX_FILES.unet)?.note ?? '' }] : []),
+        ...ck.filter((x) => !curated.has(x.file)).map((x) => ({ file: x.file, name: x.file, family: familyOf(x.file, this.models), ready: true, note: 'Added by you' })),
+      ],
+      usedBytes: await this.#usedBytes(),
       extraModels: [...ck.map((x) => ({ kind: 'checkpoint' as const, ...x })), ...lo.map((x) => ({ kind: 'lora' as const, ...x }))].filter((x) => !curated.has(x.file)),
     };
   }
   log(): string[] { return this.#log.slice(-300); }
+  /** Size of .local-ai on disk. */
+  async #usedBytes(): Promise<number> {
+    const walk = async (d: string): Promise<number> => {
+      let n = 0;
+      let ents: import('node:fs').Dirent[];
+      try { ents = await readdir(d, { withFileTypes: true }); } catch { return 0; }
+      for (const e of ents) { const f = join(d, e.name); if (e.isDirectory()) n += await walk(f); else if (e.isFile()) n += (await stat(f).catch(() => ({ size: 0 }))).size; }
+      return n;
+    };
+    const now = Date.now();
+    if (this.#used && now - this.#used.at < 15_000) return this.#used.n;
+    // models + add-ons are walked; ComfyUI itself (~70k files) counts as its measured size
+    const n = existsSync(this.o.dir) ? await walk(join(this.portableDir, 'ComfyUI', 'models')) + await walk(this.modelDir('node')) + (existsSync(join(this.portableDir, 'python_embeded')) ? COMFY_EXTRACTED_BYTES : 0) + await walk(join(this.o.dir, 'downloads')) : 0;
+    this.#used = { at: now, n };
+    return n;
+  }
+  #used: { at: number; n: number } | null = null;
+
+  /** Delete one curated item (model file or add-on). */
+  async deleteItem(id: string): Promise<void> {
+    if (this.#task && !this.#task.finished) throw new StudioError('Wait for the download to finish or press Cancel first.', 409);
+    const m = this.models.find((x) => x.id === id);
+    if (!m) throw new StudioError('Unknown model');
+    if (m.kind === 'node') { this.stop(); await new Promise((ok) => setTimeout(ok, 300)); await rm(join(this.modelDir('node'), m.file), { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); }
+    else await rm(join(this.modelDir(m.kind), m.file), { force: true });
+    this.#used = null;
+  }
+  /** Delete a pack, keeping items another installed pack still needs (e.g. CLIP Vision). */
+  async deletePack(id: PackId): Promise<string[]> {
+    const p = this.#pack(id);
+    const keep = new Set(this.packs.filter((o) => o.id !== id && this.hasPack(o.id)).flatMap((o) => o.items));
+    const del = p.items.filter((i) => !keep.has(i));
+    for (const i of del) await this.deleteItem(i);
+    return del;
+  }
 
   // ---------------------------------------------------------------- background tasks (one at a time)
   #begin(kind: Task['kind'], label: string): AbortSignal {
@@ -272,16 +362,18 @@ export class LocalComfy {
   }
 
   /** Download one curated item (model file, or an add-on zip unpacked into custom_nodes). */
-  async #fetchItem(m: Pick<LocalModel, 'name' | 'kind' | 'file' | 'url' | 'bytes'> & { sha256?: string | undefined }, sig: AbortSignal): Promise<void> {
+  async #fetchItem(m: Pick<LocalModel, 'name' | 'kind' | 'file' | 'url' | 'bytes'> & { sha256?: string | undefined; pip?: string[] | undefined }, sig: AbortSignal): Promise<void> {
     if (this.isInstalled(m)) return;
     if (m.kind !== 'node') { await this.download(m.url, join(this.modelDir(m.kind), m.file), sig, { label: m.name, bytes: m.bytes, sha256: m.sha256 }); return; }
     const zip = join(this.o.dir, 'downloads', `${m.file}.zip`);
     if (!existsSync(zip)) await this.download(m.url, zip, sig, { label: m.name });
-    const z = await this.#sevenZip(sig);
     const tmp = join(this.o.dir, 'downloads', `${m.file}-unzip`);
     await rm(tmp, { recursive: true, force: true });
+    await mkdir(tmp, { recursive: true });
     if (this.#task) { this.#task.phase = `Unpacking ${m.name}`; this.#task.done = 0; this.#task.total = 0; }
-    await this.#run(z, ['x', '-y', `-o${tmp}`, zip], undefined, sig);
+    // .zip: Windows 10/11's own tar.exe reads zip (7zr.exe only reads .7z)
+    const tar = (this.o.platform ?? process.platform) === 'win32' && process.env.SystemRoot ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar';
+    await this.#run(tar, ['-xf', zip, '-C', tmp], undefined, sig);
     // GitHub zips hold one folder named <repo>-<commit>
     const inner = (await readdir(tmp)).map((d) => join(tmp, d));
     const src = inner.length === 1 && !existsSync(join(tmp, '__init__.py')) ? inner[0]! : tmp;
@@ -292,13 +384,20 @@ export class LocalComfy {
     await rename(src, dest);
     await rm(tmp, { recursive: true, force: true });
     await rm(zip, { force: true });
+    if (m.pip?.length) {
+      // the add-on needs Python packages: install them into ComfyUI's own (embedded) Python
+      if (this.#task) this.#task.phase = `Installing Python packages for ${m.name}`;
+      try { await this.#run(join(this.portableDir, 'python_embeded', 'python.exe'), ['-s', '-m', 'pip', 'install', '--no-warn-script-location', ...m.pip], undefined, sig); }
+      catch (e) { await rm(dest, { recursive: true, force: true }); throw new StudioError(`Could not install Python packages for ${m.name}: ${e instanceof Error ? e.message.slice(0, 300) : e}`, 502); }
+    }
+    this.#used = null;
   }
 
-  /** Download a pack (e.g. "character": everything for Same character, new pose). ComfyUI restarts to load new add-ons. */
-  installPack(pack: 'character'): Task {
-    const items = this.models.filter((m) => m.pack === pack);
-    if (!items.length) throw new StudioError('Unknown pack');
-    const signal = this.#begin('model', 'Downloading the Same-character pack');
+  /** Download a pack. ComfyUI restarts (on the next Generate) to load new add-ons. */
+  installPack(id: PackId): Task {
+    const p = this.#pack(id);
+    const items = this.#items(p);
+    const signal = this.#begin('model', `Downloading ${p.name}`);
     this.#runTask(async (sig) => {
       if (!(await this.installed())) throw new StudioError('Install local AI first.', 409);
       let newNode = false;

@@ -35,6 +35,27 @@ After that:
 - **🧍 Same-character pack** (about 2.8 GB, in 📦 Models or the button under a reference): the ComfyUI add-on *ComfyUI_IPAdapter_plus* (pinned, GPL-3.0), CLIP Vision ViT-H (2.5 GB), IP-Adapter Plus SD 1.5 (98 MB) and the OpenPose Control-LoRA (136 MB, small enough for 4 GB GPUs). After it downloads, ComfyUI restarts by itself on the next Generate to load the add-on. Pose presets are drawn by the Studio as OpenPose skeletons (`GET /api/ai/poses`), so no pose detector is needed.
 - **Show log** shows ComfyUI's output (also saved in `userdata\ai\comfyui.log`). **🗑 Remove local AI** deletes `.local-ai\` (your kept images stay in the project).
 
+### Models: Fast, Quality, Best
+
+Pick the model in **Local AI → Model**. The Studio sets size, steps, CFG and sampler for each kind:
+
+| Kind | Model (download) | Size / settings | On a 4 GB GPU + 16 GB RAM | Same character |
+|---|---|---|---|---|
+| ⚡ **Fast** (SD 1.5) | DreamShaper 8 (2.1 GB, installed with Local AI) | 512x768, Fast mode 8 steps (LCM) or 20-30 steps | about 4-15 s | ✔ look + 12 pose skeletons |
+| ✨ **Quality** (SDXL Lightning) | DreamShaper XL Lightning (6.9 GB) | 832x1216, 6 steps, CFG 2, dpmpp_sde karras | roughly 30-90 s (uses system RAM) | ✔ look; pose from words only |
+| 🏆 **Best** (FLUX schnell) | FLUX.1 schnell GGUF Q4 + T5 Q4 + CLIP-L + VAE + ComfyUI-GGUF add-on (about 10.3 GB) | 640x896, 4 steps, CFG 1 | roughly 1-3 min | ✖ |
+
+SD 1.5 models often ignore single words in long sentences (e.g. "male"), and DreamShaper 8 leans female. Quality and Best follow the prompt much better.
+
+### Gender and short tags
+
+- **Gender** (Make images): *auto* reads it from your words (male, man, boy… / female, woman, girl…). For SD models the Studio puts weighted words first, e.g. `(1boy, solo male, man:1.3)`, and adds the other gender to "avoid". FLUX and online models get a plain "a male character (a man)".
+- **Short tags (SD)**: long sentences are turned into short tags for SD 1.5 / SDXL, e.g. *"A card for basic attack. Male character holding cyberpunk sword. The attire should be mixed."* → *card basic attack, male character holding cyberpunk sword, attire mixed*. Untick it to send your words as they are. The **Sent:** line always shows exactly what goes to the model.
+
+### Storage
+
+**📦 Models & storage** lists every model, add-on and pack with its size, a **⬇ Download** or **🗑 Delete** button, and which model family it works with ("needs a Fast · SD 1.5 model" when you have none). The header shows how much Local AI uses and what is free on the drive. Deleting a pack keeps parts another installed pack still needs (CLIP Vision is shared by both Same character packs). If you delete the model you use, the Studio switches to another installed one.
+
 Rough speed on an RTX 3050 Laptop (4 GB): about 10-20 s per 512x768 image in Fast mode, about 40-60 s without.
 
 Why no Gemini, Copilot or other free online option? Gemini's API has no free image generation (it needs billing). Copilot / Bing Image Creator have no official API. Free online services that need no key add a watermark and limit size and speed. A local GPU has no limits.
@@ -103,7 +124,8 @@ When the game is running (port 7420 answers), generation is **paused by default*
 - `GET` and `PUT /api/ai/settings` (the response never includes the key; `{"openrouterKey":""}` logs out)
 - `POST /api/ai/test`
 - `GET /api/ai/progress` (current job: phase, step, steps)
-- `GET /api/ai/local` (local AI state), `GET /api/ai/local/log`, `POST /api/ai/local/install | model | pack | model-remove | cancel | start | stop | use | remove`
+- `POST /api/projects/<id>/ai/preview` (the prompt + negative the next Generate would send)
+- `GET /api/ai/local` (local AI state), `GET /api/ai/local/log`, `POST /api/ai/local/install | model | pack | pack-remove | item-remove | model-remove | cancel | start | stop | use | remove`
 - `GET /api/ai/models`
 - `GET /api/ai/status`
 - `GET /api/ai/usage`
