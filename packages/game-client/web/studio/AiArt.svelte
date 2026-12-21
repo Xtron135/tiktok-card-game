@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { act, call, toast, type ProjectSummary } from './api.svelte.ts';
+  import LocalAi from './LocalAi.svelte';
   import { aiDraft, loadPuter, money, type RefPick, puterError, puterGenerate, puterUsage, type AiSettings, type AiStyle, type Job, type Usage } from './ai.svelte.ts';
   let { project, categories }: { project: ProjectSummary; categories: string[] } = $props();
 
@@ -127,11 +128,21 @@
     if (!s || busy) return;
     if (styleDirty && !confirm('Your style changes are not saved. Generate with the saved style?')) return;
     busy = true; progress = 'Sending…';
+    let poll: ReturnType<typeof setInterval> | null = null;
     try {
       const sd = over.seed !== undefined ? over.seed : seed.trim() ? Number(seed) : undefined;
       const par = 'parent' in over ? over.parent : parent;
       const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), ...(refSel ? { ref: refSel.ref, refStrength } : {}) };
       progress = s.provider === 'comfyui' ? 'ComfyUI is drawing… (first image after starting ComfyUI is slower)' : 'Making the image… (10–60 s)';
+      if (s.provider === 'comfyui') {
+        const t0 = Date.now();
+        poll = setInterval(async () => {
+          const p = await call<{ busy: boolean; phase: string; value: number; max: number }>('GET', 'ai/progress').catch(() => null);
+          if (!p?.busy) return;
+          const secs = Math.round((Date.now() - t0) / 1000);
+          progress = p.max ? `🎨 Drawing: step ${p.value} of ${p.max} · ${secs}s` : `${p.phase || 'ComfyUI is working…'} · ${secs}s`;
+        }, 700);
+      }
       let job = await call<Job>('POST', `projects/${project.id}/ai/generate`, body);
       if (job.status === 'waiting' && job.provider === 'puter') {
         try {
@@ -148,7 +159,7 @@
       void loadUsage();
       toast.show(`${job.images.length} image${job.images.length > 1 ? 's' : ''} ready. Press Keep on the ones you like.`);
     } catch (e) { toast.show((e as Error).message, true); await refreshHistory(); }
-    finally { busy = false; progress = ''; }
+    finally { if (poll) clearInterval(poll); busy = false; progress = ''; }
   }
   async function refreshHistory() { const c = await call<{ jobs: Job[] }>('GET', `ai/history?project=${project.id}`).catch(() => null); if (c) jobs = c.jobs; }
   async function keep(j: Job, i: number) {
@@ -168,7 +179,7 @@
   const PROVIDERS = [
     { id: 'puter', name: 'Puter', tag: 'Login · free to start', text: 'Sign in with a Puter account (Google works). No API key. Free monthly allowance, then top up in Puter. Many models (GPT Image, Gemini, Flux).' },
     { id: 'openrouter', name: 'OpenRouter', tag: 'Login · pay per image', text: 'Log in once; the key is saved encrypted on this PC (you never copy it). Paid from your OpenRouter credits, about 1–20 cents per image.' },
-    { id: 'comfyui', name: 'ComfyUI (local)', tag: 'Free · needs GPU', text: 'Uses ComfyUI running on this PC. No account, no internet, no cost. Needs an NVIDIA GPU (8 GB+) and a model.' },
+    { id: 'comfyui', name: 'Local AI (ComfyUI)', tag: 'Free · no limits · your GPU', text: 'Runs on this PC\'s NVIDIA GPU (4 GB+). One-click install here in the Studio. No account, no cost, nothing leaves the PC.' },
   ] as const;
 </script>
 
@@ -210,6 +221,9 @@
           <label>Quality<select value={s.openrouter.quality} onchange={(e) => patch({ openrouter: { quality: (e.currentTarget as HTMLSelectElement).value } })}><option value="auto">auto</option><option value="low">low (cheapest)</option><option value="medium">medium</option><option value="high">high</option></select></label>
         </div>
       {:else}
+        <LocalAi {s} {patch} />
+        {#if !s.comfyui.managed}
+        <p class="small muted">Or use a ComfyUI you run yourself:</p>
         <div class="row">
           <label>ComfyUI address<input value={s.comfyui.url} onchange={(e) => patch({ comfyui: { url: (e.currentTarget as HTMLInputElement).value.trim() } })} /></label>
           <button onclick={test}>Test</button>
@@ -224,6 +238,7 @@
           <p class="small muted">In ComfyUI use "Export (API)", paste it here and put <code>{'{{prompt}}'}</code>, <code>{'{{negative}}'}</code>, <code>{'{{seed}}'}</code>, <code>{'{{width}}'}</code>, <code>{'{{height}}'}</code> where they belong. Leave empty to use the built-in simple workflow.</p>
           <textarea rows="5" value={s.comfyui.workflow} onchange={(e) => patch({ comfyui: { workflow: (e.currentTarget as HTMLTextAreaElement).value } }, 'Workflow saved')}></textarea>
         </details>
+        {/if}
       {/if}
       {#if usage || usageErr}
         <div class="usage">

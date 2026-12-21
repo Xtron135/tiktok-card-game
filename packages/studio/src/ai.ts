@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { AssetLibrary, CATEGORIES, type AssetCategory, type AssetMeta } from './assets.ts';
 import { readJson, StudioError, writeJson } from './projects.ts';
 import { hasSecret, protect, unprotect, type StoredSecret } from './secret.ts';
+import { ComfyProgress, LCM_LORA, LOCAL_MODELS, LocalComfy } from './local-ai.ts';
 
 export const PROVIDERS = ['puter', 'openrouter', 'comfyui'] as const;
 export type ProviderId = (typeof PROVIDERS)[number];
@@ -51,6 +52,12 @@ const Settings = z.object({
     scheduler: z.string().max(60).prefault('normal'),
     /** Optional API-format workflow JSON with {{prompt}} {{negative}} {{seed}} {{width}} {{height}} placeholders. */
     workflow: z.string().max(500_000).prefault(''),
+    /** Use the ComfyUI the Studio installed in .local-ai (started/stopped by the Studio). */
+    managed: z.boolean().prefault(false),
+    /** Fast mode: LCM LoRA, 8 steps, CFG 1.5 (managed install only). */
+    fast: z.boolean().prefault(true),
+    /** GPU memory mode for the managed ComfyUI: auto = --lowvram on 6 GB cards or smaller. */
+    vram: z.enum(['auto', 'low', 'normal']).prefault('auto'),
   }).prefault({}),
   /** Allow generating while the game is running (one job at a time, with a gap). */
   allowWhileLive: z.boolean().prefault(false),
@@ -68,6 +75,7 @@ export const SettingsPatch = z.object({
     url: z.string().max(200).optional(), checkpoint: z.string().max(300).optional(), base: z.number().int().min(256).max(2048).optional(),
     steps: z.number().int().min(1).max(150).optional(), cfg: z.number().min(1).max(30).optional(), sampler: z.string().max(60).optional(),
     scheduler: z.string().max(60).optional(), workflow: z.string().max(500_000).optional(),
+    managed: z.boolean().optional(), fast: z.boolean().optional(), vram: z.enum(['auto', 'low', 'normal']).optional(),
   }).optional(),
   allowWhileLive: z.boolean().optional(),
   /** '' = log out of OpenRouter (forget the key). */
@@ -118,6 +126,8 @@ export function fullPrompt(style: AiStyle, category: string, subject: string, us
 
 export function shapeSize(shape: Shape, base = 1024): { width: number; height: number; aspect: string } {
   const r64 = (n: number) => Math.max(64, Math.round(n / 64) * 64);
+  // SD 1.5 sizes (512 base): keep the short side at 512 and make the long side 768, the size those models know best
+  if (base <= 640 && shape !== 'square') { const long = r64(base * 1.5); return shape === 'portrait' ? { width: base, height: long, aspect: '2:3' } : { width: long, height: base, aspect: '3:2' }; }
   if (shape === 'portrait') return { width: r64(base * 0.8125), height: r64(base * 1.1875), aspect: '2:3' };
   if (shape === 'landscape') return { width: r64(base * 1.1875), height: r64(base * 0.8125), aspect: '3:2' };
   return { width: base, height: base, aspect: '1:1' };
@@ -220,7 +230,21 @@ export class OpenRouterProvider implements ImageProvider {
 }
 
 /** ComfyUI API-format txt2img graph (default nodes only). */
-export function defaultWorkflow(o: { checkpoint: string; prompt: string; negative: string; seed: number; width: number; height: number; n: number; steps: number; cfg: number; sampler: string; scheduler: string; refImage?: string | undefined; denoise?: number | undefined }): Record<string, unknown> {
+export function defaultWorkflow(o: { checkpoint: string; prompt: string; negative: string; seed: number; width: number; height: number; n: number; steps: number; cfg: number; sampler: string; scheduler: string; refImage?: string | undefined; denoise?: number | undefined; lora?: string | undefined }): Record<string, unknown> {
+  const g = baseWorkflow(o);
+  if (!o.lora) return g;
+  // LoRA (e.g. LCM for Fast mode) between the checkpoint and everything that uses its model / clip
+  g['20'] = { class_type: 'LoraLoader', inputs: { lora_name: o.lora, strength_model: 1, strength_clip: 1, model: ['4', 0], clip: ['4', 1] } };
+  for (const [id, node] of Object.entries(g)) {
+    if (id === '20') continue;
+    const inputs = (node as { inputs: Record<string, unknown> }).inputs;
+    for (const [k, v] of Object.entries(inputs)) {
+      if (Array.isArray(v) && v[0] === '4' && (v[1] === 0 || v[1] === 1)) inputs[k] = ['20', v[1]];
+    }
+  }
+  return g;
+}
+function baseWorkflow(o: Parameters<typeof defaultWorkflow>[0]): Record<string, unknown> {
   if (o.refImage) {
     // img2img: start from the reference (uploaded to ComfyUI's input folder) instead of an empty latent
     return {
@@ -265,7 +289,7 @@ export function fillWorkflow(src: string, vals: Record<string, string | number>)
 
 export class ComfyUIProvider implements ImageProvider {
   readonly id = 'comfyui' as const;
-  readonly o: AiSettings['comfyui'] & { fetch?: Fetch; pollMs?: number; timeoutMs?: number };
+  readonly o: AiSettings['comfyui'] & { fetch?: Fetch; pollMs?: number; timeoutMs?: number; lora?: string | undefined };
   constructor(o: ComfyUIProvider['o']) { this.o = o; }
   get #base() { return this.o.url.replace(/\/$/, ''); }
   get #f() { return this.o.fetch ?? fetch; }
@@ -317,7 +341,7 @@ export class ComfyUIProvider implements ImageProvider {
     }
     const graph = this.o.workflow.trim()
       ? fillWorkflow(this.o.workflow, { prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, ref_image: refImage ?? '', denoise: req.strength ?? 0.6 })
-      : defaultWorkflow({ checkpoint, prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, steps: this.o.steps, cfg: this.o.cfg, sampler: this.o.sampler, scheduler: this.o.scheduler, refImage, denoise: req.strength });
+      : defaultWorkflow({ checkpoint, prompt: req.prompt, negative: req.negative, seed: req.seed, width, height, n: req.n, steps: this.o.steps, cfg: this.o.cfg, sampler: this.o.sampler, scheduler: this.o.scheduler, refImage, denoise: req.strength, lora: this.o.lora });
     let r: Response;
     try { r = await this.#f(`${this.#base}/prompt`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: 'tcg-studio' }), signal: AbortSignal.timeout(15_000) }); }
     catch { throw new StudioError(`ComfyUI not reachable at ${this.o.url}. Is it running?`, 502); }
@@ -346,7 +370,7 @@ export class ComfyUIProvider implements ImageProvider {
         if (!v.ok) throw new StudioError(`ComfyUI could not send the image (${v.status})`, 502);
         images.push({ data: new Uint8Array(await v.arrayBuffer()) });
       }
-      return { images, model: checkpoint || 'custom workflow' };
+      return { images, model: (checkpoint || 'custom workflow') + (this.o.lora && !this.o.workflow.trim() ? ' + fast' : '') };
     }
     throw new StudioError('ComfyUI took too long (10 min)', 504);
   }
@@ -390,6 +414,10 @@ export type AiOptions = {
   /** Min gap between jobs while the game runs. */
   liveGapMs?: number;
   comfyPollMs?: number;
+  /** Where the Studio installs its own ComfyUI (default: <app>/.local-ai). */
+  localDir?: string;
+  /** Tests: replace the local ComfyUI manager. */
+  local?: LocalComfy;
 };
 
 export class AiService {
@@ -399,10 +427,26 @@ export class AiService {
   #lastEnd = 0;
   #pending = new Map<string, { verifier: string; at: number; callback: string }>();
   readonly o: AiOptions;
+  readonly local: LocalComfy;
+  readonly progress = new ComfyProgress();
+  #phase = '';
   constructor(o: AiOptions) {
     this.o = o;
     this.settingsFile = join(o.userdata, 'settings', 'ai.json');
     this.jobsDir = join(o.userdata, 'ai', 'jobs');
+    this.local = o.local ?? new LocalComfy({ dir: o.localDir ?? join(o.userdata, '..', '.local-ai'), userdata: o.userdata, ...(o.platform ? { platform: o.platform } : {}), ...(o.fetch ? { fetch: o.fetch } : {}) });
+  }
+  /** Studio is closing: stop the ComfyUI we started. */
+  shutdown(): void { this.local.cancel(); this.local.stop(); this.progress.close(); }
+  /** What the current job is doing (for the progress bar). */
+  status(): { busy: boolean; phase: string; value: number; max: number } {
+    return { busy: this.#busy, phase: this.#phase || this.progress.phase, value: this.progress.value, max: this.progress.max };
+  }
+  /** After "Install local AI": use it, with settings that suit SD 1.5 on a small GPU. */
+  async useLocal(): Promise<AiSettingsView> {
+    const ck = LOCAL_MODELS.find((m) => m.kind === 'checkpoint' && m.recommended)!.file;
+    const cur = await this.#read();
+    return this.patch({ enabled: true, provider: 'comfyui', comfyui: { managed: true, checkpoint: cur.comfyui.managed && cur.comfyui.checkpoint ? cur.comfyui.checkpoint : ck, base: 512, fast: true, steps: 25, cfg: 6, sampler: 'euler', scheduler: 'normal' } });
   }
   get #f(): Fetch { return this.o.fetch ?? fetch; }
 
@@ -433,26 +477,47 @@ export class AiService {
 
   async #provider(s: Stored): Promise<ImageProvider> {
     if (s.provider === 'openrouter') return new OpenRouterProvider({ key: await unprotect(s.openrouterKey, this.o.platform), model: s.openrouter.model, quality: s.openrouter.quality, ...(this.o.openrouterBase ? { base: this.o.openrouterBase } : {}), ...(this.o.fetch ? { fetch: this.o.fetch } : {}) });
-    if (s.provider === 'comfyui') return new ComfyUIProvider({ ...s.comfyui, ...(this.o.fetch ? { fetch: this.o.fetch } : {}), ...(this.o.comfyPollMs ? { pollMs: this.o.comfyPollMs } : {}) });
+    if (s.provider === 'comfyui') {
+      const c = { ...s.comfyui };
+      let lora: string | undefined;
+      if (c.managed) {
+        c.url = this.local.url;
+        if (c.fast && existsSync(join(this.local.modelDir('lora'), LCM_LORA))) { lora = LCM_LORA; c.steps = 8; c.cfg = 1.5; c.sampler = 'lcm'; c.scheduler = 'sgm_uniform'; }
+      }
+      return new ComfyUIProvider({ ...c, lora, ...(this.o.fetch ? { fetch: this.o.fetch } : {}), ...(this.o.comfyPollMs ? { pollMs: this.o.comfyPollMs } : {}) });
+    }
     throw new StudioError('Puter runs in the Studio page (sign in with Puter there)', 400);
   }
   async test(): Promise<{ ok: boolean; message: string; checkpoints?: string[] }> {
     const s = await this.#read();
     if (s.provider === 'puter') return { ok: true, message: 'Puter runs in this page: press "Sign in with Puter".' };
+    if (s.provider === 'comfyui' && s.comfyui.managed && !(await this.local.reachable())) {
+      if (!(await this.local.installed())) return { ok: false, message: 'Local AI is not installed yet. Press "Install local AI".' };
+      return { ok: true, message: 'Local AI is installed. ComfyUI starts by itself when you press Generate (or press Start now).', checkpoints: await this.#localCheckpoints() };
+    }
     try { return await (await this.#provider(s)).test(); }
     catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
   }
   async usage(): Promise<Usage> {
     const s = await this.#read();
     if (s.provider === 'puter') return { provider: 'puter', note: 'Shown by the page (Puter account).' };
+    if (s.provider === 'comfyui' && s.comfyui.managed && !(await this.local.reachable())) {
+      const { gpu } = await this.local.gpu();
+      return { provider: 'comfyui', gpu: gpu?.name ?? null, vramFreeGB: null, vramTotalGB: gpu ? Math.round((gpu.vramMB / 1024) * 10) / 10 : null, note: 'ComfyUI is stopped (it starts when you press Generate).' };
+    }
     const p = await this.#provider(s);
     return (p as OpenRouterProvider | ComfyUIProvider).usage();
   }
   async models(): Promise<string[]> {
     const s = await this.#read();
     if (s.provider === 'openrouter') return (await this.#provider(s) as OpenRouterProvider).models();
-    if (s.provider === 'comfyui') return (await this.#provider(s) as ComfyUIProvider).checkpoints();
+    if (s.provider === 'comfyui') return s.comfyui.managed ? this.#localCheckpoints() : (await this.#provider(s) as ComfyUIProvider).checkpoints();
     return PUTER_MODELS;
+  }
+
+  async #localCheckpoints(): Promise<string[]> {
+    const st = await this.local.state();
+    return [...st.models.filter((m) => m.kind === 'checkpoint' && m.installed).map((m) => m.file), ...st.extraModels.filter((m) => m.kind === 'checkpoint').map((m) => m.file)];
   }
 
   // ---- OpenRouter login (OAuth PKCE). The callback runs on this Studio server (localhost is allowed).
@@ -573,6 +638,11 @@ export class AiService {
     this.#busy = true;
     const t0 = Date.now();
     try {
+      if (s.provider === 'comfyui') {
+        if (s.comfyui.managed) { this.#phase = 'Starting ComfyUI… (first time takes up to a minute)'; await this.local.ensureRunning(s.comfyui.vram); }
+        this.#phase = '';
+        this.progress.open(s.comfyui.managed ? this.local.url : s.comfyui.url, 'tcg-studio');
+      }
       const r = await (await this.#provider(s)).generate({ prompt: job.fullPrompt, negative: job.negative, shape: job.shape, n: job.n, seed: job.seed, transparent: job.transparent, ref: refPng, strength: job.ref?.strength });
       job.model = r.model;
       await this.#store(job, r.images.map((x) => x.data));
@@ -581,7 +651,7 @@ export class AiService {
       job.status = 'error'; job.error = e instanceof Error ? e.message : String(e);
       await this.#saveJob(job);
       throw e;
-    } finally { this.#busy = false; this.#lastEnd = Date.now(); job.ms = Date.now() - t0; }
+    } finally { this.#busy = false; this.#phase = ''; this.progress.close(); this.#lastEnd = Date.now(); job.ms = Date.now() - t0; }
     await this.#saveJob(job);
     return job;
   }

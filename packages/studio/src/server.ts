@@ -18,6 +18,8 @@ import { report, validateProject } from './validate.ts';
 import { readAllContent, saveContent, testRules } from './content.ts';
 import { AiService, GenerateBody, SettingsPatch, readStyle, saveStyle, type AiOptions } from './ai.ts';
 
+const LocalModelBody = z.object({ id: z.string().max(40).optional(), url: z.string().max(1000).optional(), name: z.string().max(80).optional(), kind: z.enum(['checkpoint', 'lora']).optional() });
+
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2',
@@ -73,6 +75,23 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
       return send(res, 200, { ok: true, url: 'http://127.0.0.1:7420/game.html' });
     }
     if (a === 'ai') {
+      if (id === 'progress' && m === 'GET') return send(res, 200, ai.status());
+      if (id === 'local') {
+        // Studio-managed ComfyUI in .local-ai (install, models, start/stop)
+        const L = ai.local;
+        if (!b && m === 'GET') return send(res, 200, await L.state());
+        if (b === 'log' && m === 'GET') return send(res, 200, { lines: L.log() });
+        if (m === 'POST') {
+          if (b === 'install') { L.install(); await ai.useLocal(); return send(res, 200, await L.state()); }
+          if (b === 'model') { L.addModel(await json(req, LocalModelBody)); return send(res, 200, await L.state()); }
+          if (b === 'model-remove') { const q = await json(req, z.object({ kind: z.enum(['checkpoint', 'lora']), file: z.string().max(200) })); await L.removeModel(q.kind, q.file); return send(res, 200, await L.state()); }
+          if (b === 'cancel') { L.cancel(); return send(res, 200, await L.state()); }
+          if (b === 'start') { await L.ensureRunning((await ai.settings()).comfyui.vram); return send(res, 200, await L.state()); }
+          if (b === 'stop') { L.stop(); return send(res, 200, await L.state()); }
+          if (b === 'remove') { await L.remove(); await ai.patch({ comfyui: { managed: false } }); return send(res, 200, await L.state()); }
+          if (b === 'use') { await ai.useLocal(); return send(res, 200, await L.state()); }
+        }
+      }
       if (id === 'settings' && m === 'GET') return send(res, 200, await ai.settings());
       if (id === 'settings' && m === 'PUT') return send(res, 200, await ai.patch(await json(req, SettingsPatch, 1024 * 1024)));
       if (id === 'test' && m === 'POST') return send(res, 200, await ai.test());
@@ -207,5 +226,5 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
   await new Promise<void>((ok, fail) => { server.once('error', fail); server.listen(o.port ?? 7430, host, () => { server.off('error', fail); ok(); }); });
   const addr = server.address();
   port = typeof addr === 'object' && addr ? addr.port : (o.port ?? 7430);
-  return { server, port, url: `http://${host}:${port}`, close: () => new Promise<void>((ok) => server.close(() => ok())) };
+  return { server, port, url: `http://${host}:${port}`, close: () => { ai.shutdown(); return new Promise<void>((ok) => server.close(() => ok())); } };
 }

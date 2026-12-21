@@ -6,3 +6,4 @@ export * from './pack.ts';
 export * from './server.ts';
 export * from './content.ts';
 export * from './ai.ts';
+export * from './local-ai.ts';

@@ -3,7 +3,7 @@ export type Provider = 'puter' | 'openrouter' | 'comfyui';
 export type AiSettings = {
   enabled: boolean; provider: Provider; allowWhileLive: boolean; openrouterConnected: boolean;
   puter: { model: string; quality: string }; openrouter: { model: string; quality: string };
-  comfyui: { url: string; checkpoint: string; base: number; steps: number; cfg: number; sampler: string; scheduler: string; workflow: string };
+  comfyui: { url: string; checkpoint: string; base: number; steps: number; cfg: number; sampler: string; scheduler: string; workflow: string; managed: boolean; fast: boolean; vram: 'auto' | 'low' | 'normal' };
   models: { puter: string[]; openrouter: string[] };
 };
 export type AiStyle = { style: string; negative: string; templates: Record<string, string> };

@@ -62,6 +62,18 @@ The client is built on your PC by `run.bat game` (about 1 second). The built fil
 | `sharp` | **0.35.6** | 2026-11-28 | `@tcg/studio` | Same version as the Phase 0 spike. Reads uploads, makes thumbnails and the WebP images for Build for Live. |
 | `fflate` | **0.8.3** | 2026-05-16 | `@tcg/studio` | Zip for `.tcgpack` export/import. Pure JS, no native code. 0.8.4 (2026-12-07) is newer than two weeks, so not taken yet. |
 
+### Local AI (Studio, AI art tab): downloads, not npm packages
+
+The Studio's **Install local AI** button downloads these into `.local-ai\` (git-ignored, removed by `uninstall.bat`). Nothing is downloaded until you press it. No new npm packages.
+
+| What | Pinned | Size | From | Notes |
+|---|---|---|---|---|
+| ComfyUI portable (NVIDIA) | **v0.49.0** | 2.06 GB download, 5.8 GB unpacked (CUDA 12.6 build: 1.95 GB) | github.com/Comfy-Org/ComfyUI releases | Official build with embedded Python, no admin rights. CUDA 13 build if `nvidia-smi` reports CUDA 13+, else the CUDA 12.6 build. Pinned so an update can't change ComfyUI's API under the Studio. Started with `--listen 127.0.0.1 --disable-auto-launch` (+ `--lowvram` on GPUs with 6 GB or less). |
+| DreamShaper 8 (SD 1.5) | `DreamShaper_8_pruned.safetensors` | 2.13 GB | huggingface.co/Lykon/DreamShaper | sha256 checked (`879db523…abd7fd`). CreativeML OpenRAIL-M (see civitai.com/models/4384). |
+| LCM LoRA for SD 1.5 | `pytorch_lora_weights.safetensors` | 135 MB | huggingface.co/latent-consistency/lcm-lora-sdv1-5 | "Fast mode": 8 steps, CFG 1.5, sampler `lcm`, scheduler `sgm_uniform`. OpenRAIL++. |
+| 7-Zip extractor | `7zr.exe` (latest) | 0.6 MB | 7-zip.org | Only if 7-Zip is not installed (the ComfyUI archive uses BCJ2, which Windows' built-in tar can't unpack). |
+
+
 ## Planned for later phases
 
 Tauri 2 (current 2.13.1) is only added in Phase 10.

@@ -13,6 +13,7 @@ if (-not (Test-Path (Join-Path $Root '.tcg-root'))) { Write-Host 'x uninstall.ba
 # Always removed: runtime, installed packages, build output, caches, logs, local settings
 $Remove = @(
   '.runtime',
+  '.local-ai',                 # local AI (ComfyUI + models, several GB; the Studio can download it again)
   'node_modules', 'spikes\node_modules', 'apps\*\node_modules', 'packages\*\node_modules',
   'projects\*\.build', 'examples\*\.build',
   'spikes\.local\tiktok.json', 'spikes\.local\assets-out',

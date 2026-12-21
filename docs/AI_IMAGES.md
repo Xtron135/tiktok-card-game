@@ -9,9 +9,34 @@ Make card, monster, hero, background and icon art from a short description, insi
 |---|---|---|---|
 | **Puter** (recommended to start) | Press **Sign in with Puter**. A Puter window opens: make a free account or log in with Google. **No API key.** | A free monthly allowance per account, then you top up in Puter ("user pays"). | Runs in the Studio page via Puter.js (`js.puter.com`). Many models: `gpt-image-2.6-flare` (default, quality *low* = cheapest), `gemini-3.1-flash-image`, Flux 2, Grok Imagine, SD 3.5. You can type any model id Puter offers. |
 | **OpenRouter** | Press **Login with OpenRouter**, log in, then press Authorize. OpenRouter sends the Studio a key itself (OAuth PKCE), so you never copy it. | Pay per image from your OpenRouter credits (about $0.006 to $0.20 per image, depending on model and quality). No free image models. | The key is saved **DPAPI-encrypted** in `userdata/settings/ai.json` (only your Windows account on this PC can read it). It is never sent to the page and never put in a project. **Log out** forgets it. "Load model list" shows every image model. Supports a transparent background. |
-| **ComfyUI (local)** | Run ComfyUI yourself (default `http://127.0.0.1:8188`) and press **Test**. | Free. No account, no internet. | Needs a decent GPU (NVIDIA 8 GB+) and a checkpoint model in `ComfyUI/models/checkpoints`. The built-in workflow is a simple txt2img. Under *Advanced* you can paste your own workflow ("Export (API)") with the placeholders `{{prompt}} {{negative}} {{seed}} {{width}} {{height}}`. |
+| **Local AI (ComfyUI)** | Press **⬇ Install local AI** once (see below). Or use a ComfyUI you run yourself: type its address and press **Test**. | Free. No account, no limits, nothing leaves the PC. | Needs an NVIDIA GPU (4 GB+ is enough for SD 1.5 models). The Studio starts and stops it for you. Built-in workflow: txt2img / img2img, plus Fast mode (LCM). Under *Advanced* (own ComfyUI only) you can paste your own workflow ("Export (API)") with the placeholders `{{prompt}} {{negative}} {{seed}} {{width}} {{height}}`. |
 
 Claude cannot make images. ChatGPT and Gemini subscriptions cannot be linked by logging in from other apps; they only offer API keys. That is why the Studio uses Puter and OpenRouter.
+
+## Local AI: one-click ComfyUI on your own GPU
+
+In **AI art**, pick **Local AI (ComfyUI)** and press **⬇ Install local AI**. The Studio:
+
+1. Checks your GPU with `nvidia-smi` (name, VRAM, driver) and the free disk space, and shows what it will download.
+2. Downloads the official **ComfyUI portable** build (pinned v0.49.0, about 2.1 GB, 5.8 GB unpacked). New drivers (CUDA 13+) get the CUDA 13 build, older ones the CUDA 12.6 build. Downloads resume if the internet drops; press the button again after a Cancel.
+3. Unpacks it with 7-Zip (uses your installed 7-Zip, or downloads the small official `7zr.exe`).
+4. Downloads **DreamShaper 8** (SD 1.5, 2.1 GB, checked with sha256) and the **LCM LoRA** (135 MB) for Fast mode.
+
+Total: about **4.3 GB download, 8.1 GB on disk**, all in `.local-ai\` in the app folder (not in git; `uninstall.bat` removes it). You can keep working in the Studio while it downloads.
+
+After that:
+
+- **Generate** starts ComfyUI in the background (no extra window) and waits until it is ready: up to a minute the first time. The progress line shows *Drawing: step 5 of 8*.
+- ComfyUI stops when the Studio closes, when you press **▶ Play**, or with **■ Stop** (frees GPU memory). A ComfyUI you started yourself is never stopped by the Studio.
+- **⚡ Fast mode** (on by default): 8 steps instead of 25, about 3x faster, slightly softer detail. Turn it off for the most detail; then Steps and CFG apply (SD 1.5: 20-30 steps, CFG 5-7).
+- **GPU memory**: *auto* uses ComfyUI's low-VRAM mode on GPUs with 6 GB or less (e.g. RTX 3050 4 GB). If you get "out of memory", pick *low-VRAM mode*; with 8 GB+ pick *normal*.
+- **Sizes**: SD 1.5 models are made for 512 px, so the Studio makes 512x512 (square), 512x768 (portrait) and 768x512 (landscape).
+- **📦 Models**: download more models, or add any `.safetensors` by link (Hugging Face page links work too). On a 4 GB GPU stay with SD 1.5 models (about 2 GB); SDXL models are slow or don't fit. Check each model's licence before selling art made with it.
+- **Show log** shows ComfyUI's output (also saved in `userdata\ai\comfyui.log`). **🗑 Remove local AI** deletes `.local-ai\` (your kept images stay in the project).
+
+Rough speed on an RTX 3050 Laptop (4 GB): about 10-20 s per 512x768 image in Fast mode, about 40-60 s without.
+
+Why no Gemini, Copilot or other free online option? Gemini's API has no free image generation (it needs billing). Copilot / Bing Image Creator have no official API. Free online services that need no key add a watermark and limit size and speed. A local GPU has no limits.
 
 ## Usage / quota (💰 box in the AI art tab)
 
@@ -19,7 +44,7 @@ Claude cannot make images. ChatGPT and Gemini subscriptions cannot be linked by 
 - **OpenRouter**: shows what this login spent today, this month and in total, from `GET /api/v1/key`.
   - OpenRouter only gives the account balance to a "management key", so the Studio can't show it. Check it on openrouter.ai, Credits.
   - Tip: type a **Spending limit** before you press Login. The key then has a cap, and the Studio shows how much of it is left, with a bar.
-- **ComfyUI**: there is no quota or cost. The box shows the GPU and how much VRAM is free.
+- **Local AI (ComfyUI)**: there is no quota or cost. The box shows the GPU and how much VRAM is free (while ComfyUI runs).
 
 ## Making images
 
@@ -76,6 +101,8 @@ When the game is running (port 7420 answers), generation is **paused by default*
 
 - `GET` and `PUT /api/ai/settings` (the response never includes the key; `{"openrouterKey":""}` logs out)
 - `POST /api/ai/test`
+- `GET /api/ai/progress` (current job: phase, step, steps)
+- `GET /api/ai/local` (local AI state), `GET /api/ai/local/log`, `POST /api/ai/local/install | model | model-remove | cancel | start | stop | use | remove`
 - `GET /api/ai/models`
 - `GET /api/ai/status`
 - `GET /api/ai/usage`
