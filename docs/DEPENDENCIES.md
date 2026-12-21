@@ -70,9 +70,9 @@ The Studio's **Install local AI** button downloads these (FLUX.2 klein 9B only; 
 |---|---|---|---|---|
 | ComfyUI portable (NVIDIA) | **v0.49.0** | 2.06 GB download, 5.8 GB unpacked (CUDA 12.6 build: 1.95 GB) | github.com/Comfy-Org/ComfyUI releases | Official build with embedded Python, no admin rights. CUDA 13 build if `nvidia-smi` reports CUDA 13+, else the CUDA 12.6 build. Pinned so an update can't change ComfyUI's API under the Studio. Started with `--listen 127.0.0.1 --disable-auto-launch` (+ `--lowvram` on GPUs with 6 GB or less). |
 | ComfyUI-GGUF add-on | `city96/ComfyUI-GGUF` @ `6ea2651` (2026-01-12) | small | codeload.github.com, pypi.org | Loads GGUF models (`UnetLoaderGGUF`). pip into ComfyUI's embedded Python: `gguf>=0.13.0 sentencepiece protobuf`. Apache-2.0. |
-| FLUX.2 klein 9B (distilled) | `unsloth/FLUX.2-klein-9B-GGUF` `flux-2-klein-9b-Q4_K_M.gguf` | 5.91 GB | huggingface.co (not gated) | sha256 `5489463e…465e26f`. FLUX Non-Commercial licence (outputs may be used commercially). 4 steps, CFG 1, euler, `Flux2Scheduler`, `ReferenceLatent` for the reference picture (official ComfyUI template `image_flux2_klein_image_edit_9b_distilled`). |
-| Qwen3 8B text encoder | `Comfy-Org/flux2-klein-9B` `split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors` | 8.66 GB | huggingface.co (not gated) | sha256 `abad1680…a1201d6`. Loaded with `CLIPLoader` type `flux2`. |
-| FLUX.2 VAE | `Comfy-Org/flux2-dev` `split_files/vae/flux2-vae.safetensors` | 336 MB | huggingface.co (not gated) | sha256 `d64f3a68…f9c4b5`. |
+| FLUX.2 klein 9B (distilled) | `unsloth/FLUX.2-klein-9B-GGUF` `flux-2-klein-9b-Q4_K_M.gguf` | 5.67 GB | huggingface.co (not gated) | sha256 `23cadc53…a746c19`, URL pinned to repo commit `6db9b2d`. FLUX Non-Commercial licence (outputs may be used commercially). 4 steps, CFG 1, euler, `Flux2Scheduler`, `ReferenceLatent` for the reference picture (official ComfyUI template `image_flux2_klein_image_edit_9b_distilled`). |
+| Qwen3 8B text encoder | `Comfy-Org/flux2-klein-9B` @ `1138ce8` `split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors` | 8.66 GB | huggingface.co (not gated) | sha256 `abad1680…a1201d6`. Loaded with `CLIPLoader` type `flux2`. |
+| FLUX.2 VAE | `Comfy-Org/flux2-dev` @ `9630c1b` `split_files/vae/flux2-vae.safetensors` | 336 MB | huggingface.co (not gated) | sha256 `d64f3a68…f9c4b5`. |
 | 7-Zip extractor | `7zr.exe` (latest) | 0.6 MB | 7-zip.org | Only if 7-Zip is not installed (the ComfyUI archive uses BCJ2, which Windows' built-in tar can't unpack). |
 
 

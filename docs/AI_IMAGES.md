@@ -20,7 +20,7 @@ In **AI art**, pick **Local AI (ComfyUI)** and press **⬇ Install local AI**. T
 1. Checks your GPU with `nvidia-smi` (name, VRAM, driver) and the free disk space, and shows what it will download.
 2. Downloads the official **ComfyUI portable** build (pinned v0.49.0, about 2.1 GB, 5.8 GB unpacked). New drivers (CUDA 13+) get the CUDA 13 build, older ones the CUDA 12.6 build. Downloads resume if the internet drops; press the button again after a Cancel.
 3. Unpacks it with 7-Zip (uses your installed 7-Zip, or downloads the small official `7zr.exe`).
-4. Downloads **FLUX.2 klein 9B**: the model (GGUF Q4_K_M, 5.9 GB), the Qwen3 8B text encoder (8.7 GB), the FLUX.2 VAE (0.3 GB), all checked with sha256, and the *ComfyUI-GGUF* add-on (pinned, its Python packages go into ComfyUI's own Python).
+4. Downloads **FLUX.2 klein 9B**: the model (GGUF Q4_K_M, 5.7 GB), the Qwen3 8B text encoder (8.7 GB), the FLUX.2 VAE (0.3 GB), all checked with sha256, and the *ComfyUI-GGUF* add-on (pinned, its Python packages go into ComfyUI's own Python).
 
 Total: about **17 GB download, 21 GB on disk**, all in `.local-ai\` in the app folder (not in git; `uninstall.bat` removes it). You can keep working in the Studio while it downloads. If ComfyUI is already installed, the button says **⬇ Download FLUX.2 klein 9B** and only fetches what is missing.
 

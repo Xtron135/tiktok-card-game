@@ -43,6 +43,7 @@ export type ModelKind = 'node' | 'unet' | 'text_encoder' | 'vae';
 /** `node`: a ComfyUI add-on, downloaded as a zip and unpacked into custom_nodes/<file> (+ `pip` packages for ComfyUI's Python). */
 export type LocalModel = { id: string; name: string; kind: ModelKind; file: string; url: string; bytes: number; sha256?: string; note: string; licence: string; pip?: string[] };
 const HF = 'https://huggingface.co';
+// URLs are pinned to a repo commit, so a re-upload on Hugging Face can't change the file under its sha256.
 /**
  * FLUX.2 [klein] 9B: one model for text-to-image AND editing with a reference picture (same character, new pose),
  * reads normal sentences. GGUF Q4 so it fits a 4 GB GPU (the rest waits in system RAM, 16 GB is enough).
@@ -51,11 +52,11 @@ const HF = 'https://huggingface.co';
 export const LOCAL_MODELS: LocalModel[] = [
   { id: 'gguf-node', name: 'ComfyUI-GGUF (add-on)', kind: 'node', file: 'ComfyUI-GGUF', url: 'https://codeload.github.com/city96/ComfyUI-GGUF/zip/6ea2651e7df66d7585f6ffee804b20e92fb38b8a',
     bytes: 0, pip: ['gguf>=0.13.0', 'sentencepiece', 'protobuf'], note: 'Loads the compressed (GGUF) model (pinned version, Jan 2026).', licence: 'Apache-2.0' },
-  { id: 'klein9b', name: 'FLUX.2 klein 9B (GGUF Q4_K_M)', kind: 'unet', file: 'flux-2-klein-9b-Q4_K_M.gguf', url: `${HF}/unsloth/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q4_K_M.gguf`,
-    bytes: 5_909_829_920, sha256: '5489463ed96056b0bb5472abb5d1bba7055e48d574e37877acb43b407465e26f', note: 'The drawing model. 4 steps; roughly 1.5-4 min per image on a 4 GB GPU.', licence: 'FLUX Non-Commercial (model); outputs may be used commercially' },
-  { id: 'qwen3-8b', name: 'Qwen3 8B text encoder (fp8)', kind: 'text_encoder', file: 'qwen_3_8b_fp8mixed.safetensors', url: `${HF}/Comfy-Org/flux2-klein-9B/resolve/main/split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors`,
+  { id: 'klein9b', name: 'FLUX.2 klein 9B (GGUF Q4_K_M)', kind: 'unet', file: 'flux-2-klein-9b-Q4_K_M.gguf', url: `${HF}/unsloth/FLUX.2-klein-9B-GGUF/resolve/6db9b2d0479c98795589c94c9beef5cc818c6966/flux-2-klein-9b-Q4_K_M.gguf`,
+    bytes: 5_673_900_320, sha256: '23cadc53168a1b9c607a79d2b8cf942deeb0b48dcdb6024bf757360c7a746c19', note: 'The drawing model. 4 steps; roughly 1.5-4 min per image on a 4 GB GPU.', licence: 'FLUX Non-Commercial (model); outputs may be used commercially' },
+  { id: 'qwen3-8b', name: 'Qwen3 8B text encoder (fp8)', kind: 'text_encoder', file: 'qwen_3_8b_fp8mixed.safetensors', url: `${HF}/Comfy-Org/flux2-klein-9B/resolve/1138ce884c8e977cdacacbe779784fec4426bb3f/split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors`,
     bytes: 8_664_848_742, sha256: 'abad16806e0cbabc54e0325d6565847443fe396d5f0be38bb3cd3fe75a1201d6', note: 'Reads your prompt (why klein understands full sentences).', licence: 'Apache-2.0 (Qwen3)' },
-  { id: 'flux2-vae', name: 'FLUX.2 VAE', kind: 'vae', file: 'flux2-vae.safetensors', url: `${HF}/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors`,
+  { id: 'flux2-vae', name: 'FLUX.2 VAE', kind: 'vae', file: 'flux2-vae.safetensors', url: `${HF}/Comfy-Org/flux2-dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors`,
     bytes: 336_213_556, sha256: 'd64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5', note: 'Turns the result into pixels and reads the reference picture.', licence: 'FLUX Non-Commercial' },
 ];
 export const KLEIN_FILES = { unet: 'flux-2-klein-9b-Q4_K_M.gguf', textEncoder: 'qwen_3_8b_fp8mixed.safetensors', vae: 'flux2-vae.safetensors' } as const;
