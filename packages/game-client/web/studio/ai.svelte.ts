@@ -13,7 +13,7 @@ export type JobImage = { i: number; file: string; width: number; height: number;
 export type Job = {
   id: string; project: string; provider: Provider; model: string; status: 'waiting' | 'done' | 'error'; prompt: string; fullPrompt: string;
   negative: string; category: string; shape: 'square' | 'portrait' | 'landscape'; n: number; seed: number; transparent: boolean; useStyle: boolean;
-  at: string; ms?: number; parent?: string; error?: string; images: JobImage[]; gender?: string; ref?: { from: string; strength?: number; mode?: 'character' | 'picture'; pose?: string };
+  at: string; ms?: number; parent?: string; error?: string; images: JobImage[]; gender?: string; ref?: { from: string; strength?: number; mode?: 'character' | 'picture'; pose?: string; freedom?: 'low' | 'mid' | 'high'; keepLook?: boolean };
 };
 export type AiAssetMeta = { provider: string; model: string; prompt: string; fullPrompt: string; negative: string; seed: number; shape: string; at: string; job: string; parent?: string; ref?: string };
 

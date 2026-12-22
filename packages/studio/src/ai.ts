@@ -181,7 +181,16 @@ export function shapeSize(shape: Shape, base = 1024): { width: number; height: n
  * `ref`: a reference image (PNG). FLUX.2 klein and online models keep the same character from it and follow the
  * prompt (new pose, new scene); a ComfyUI you run yourself does img2img, `strength` = how much it may change (0.3-0.95).
  */
-export type GenRequest = { prompt: string; negative: string; shape: Shape; n: number; seed: number; transparent: boolean; ref?: Uint8Array | undefined; strength?: number | undefined };
+export type GenRequest = { prompt: string; negative: string; shape: Shape; n: number; seed: number; transparent: boolean; ref?: Uint8Array | undefined; strength?: number | undefined;
+  /** FLUX.2 klein: how big the reference is given to the model (smaller = more freedom to change, see KLEIN_FREEDOM). */
+  refMegapixels?: number | undefined };
+/**
+ * FLUX.2 klein edit: "Freedom" = how large the reference is given to the model. A big reference makes klein copy it
+ * almost pixel for pixel; a smaller one keeps the character but lets pose and framing change more (also faster).
+ */
+export const KLEIN_FREEDOM = { low: 1.0, mid: 0.45, high: 0.2 } as const;
+export type Freedom = keyof typeof KLEIN_FREEDOM;
+export const KEEP_LOOK = 'Keep the same face, hairstyle, outfit colours and art style.';
 export const REF_HINT = 'Use the reference image: keep the exact same character design (face, hair, body, outfit, colours, weapon and style). ';
 const dataUrl = (png: Uint8Array) => `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
 export type GenImage = { data: Uint8Array };
@@ -420,9 +429,10 @@ export class ComfyUIProvider implements ImageProvider {
     const { width, height } = shapeSize(req.shape, KLEIN_BASE);
     let refImage: string | undefined;
     if (req.ref) refImage = await this.#upload(await sharp(req.ref).resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).png().toBuffer(), `tcg-ref-${req.seed}.png`);
+    const refMegapixels = req.refMegapixels ?? KLEIN_FREEDOM.mid;
     const images: GenImage[] = [];
     for (let i = 0; i < req.n; i++) {
-      const graph = kleinWorkflow({ files: this.o.klein!, prompt: req.prompt, seed: (req.seed + i) % 2_147_483_647, width, height, refImage });
+      const graph = kleinWorkflow({ files: this.o.klein!, prompt: req.prompt, seed: (req.seed + i) % 2_147_483_647, width, height, refImage, refMegapixels });
       images.push(...(await this.#queue(graph, KLEIN_NAME, signal)).images);
     }
     return { images, model: KLEIN_NAME };
@@ -474,7 +484,7 @@ export type Job = {
   transparent: boolean; useStyle: boolean; at: string; ms?: number; parent?: string | undefined; error?: string; images: JobImage[];
   gender?: string | undefined;
   /** Reference image used (saved as ref.png in the job folder). 'character' = FLUX.2 klein / online (same character); 'picture' = img2img. */
-  ref?: { from: string; strength?: number | undefined; mode?: 'character' | 'picture'; pose?: string | undefined } | undefined;
+  ref?: { from: string; strength?: number | undefined; mode?: 'character' | 'picture'; pose?: string | undefined; freedom?: Freedom | undefined; keepLook?: boolean | undefined } | undefined;
 };
 export type AiMeta = { provider: ProviderId; model: string; prompt: string; fullPrompt: string; negative: string; seed: number; shape: Shape; at: string; job: string; parent?: string | undefined; ref?: string | undefined };
 
@@ -492,6 +502,10 @@ export const GenerateBody = z.object({
   ref: z.union([z.object({ job: z.string().max(40), i: z.number().int().min(0).max(9) }), z.object({ asset: z.string().max(64) })]).optional(),
   /** Your own ComfyUI (img2img) only: how much it may change the reference (0.3 = small tweaks, 0.95 = almost new). */
   refStrength: z.number().min(0.3).max(0.95).prefault(0.6),
+  /** FLUX.2 klein with a reference: how much may change (small = near copy, big = new pose / framing). */
+  freedom: z.enum(['low', 'mid', 'high']).prefault('mid'),
+  /** FLUX.2 klein with a reference: add "keep the same face, hairstyle, outfit colours and art style". */
+  keepLook: z.boolean().prefault(true),
   /** Pose preset id ('' = let the prompt decide): adds the pose in words. */
   pose: z.string().max(40).prefault(''),
   /** Put the gender first (weighted for SD models) and avoid the other one. */
@@ -725,7 +739,7 @@ export class AiService {
       id, project, provider: s.provider, model, status: 'waiting', prompt: body.prompt, fullPrompt: pr.prompt,
       negative: pr.negative, gender: pr.gender, category: body.category, shape: body.shape, n: body.n, seed: body.seed ?? randomInt(0, 2_147_483_647),
       transparent: body.transparent, useStyle: body.useStyle, at: now.toISOString(), parent: body.parent, images: [],
-      ...(refFrom ? { ref: kind === 'sd' ? { from: refFrom, strength: body.refStrength, mode: 'picture' as const } : { from: refFrom, mode: 'character' as const, ...(pose ? { pose: pose.id } : {}) } } : {}),
+      ...(refFrom ? { ref: kind === 'sd' ? { from: refFrom, strength: body.refStrength, mode: 'picture' as const } : { from: refFrom, mode: 'character' as const, ...(pose ? { pose: pose.id } : {}), ...(kind === 'klein' ? { freedom: body.freedom, keepLook: body.keepLook } : {}) } } : {}),
     };
     await mkdir(this.#jobDir(id), { recursive: true });
     if (refPng) await writeFile(join(this.#jobDir(id), 'ref.png'), refPng);
@@ -740,7 +754,7 @@ export class AiService {
         this.#phase = '';
         this.progress.open(s.comfyui.managed ? this.local.url : s.comfyui.url, 'tcg-studio');
       }
-      const r = await (await this.#provider(s)).generate({ prompt: job.fullPrompt, negative: job.negative, shape: job.shape, n: job.n, seed: job.seed, transparent: job.transparent, ref: refPng, strength: job.ref?.strength });
+      const r = await (await this.#provider(s)).generate({ prompt: job.fullPrompt, negative: job.negative, shape: job.shape, n: job.n, seed: job.seed, transparent: job.transparent, ref: refPng, strength: job.ref?.strength, refMegapixels: KLEIN_FREEDOM[body.freedom] });
       job.model = r.model;
       await this.#store(job, r.images.map((x) => x.data));
       job.status = 'done';
@@ -765,6 +779,16 @@ export class AiService {
   #prompts(kind: PromptKind, style: AiStyle, body: z.infer<typeof GenerateBody>, hasRef: boolean, poseHint?: string): { prompt: string; negative: string; gender: 'any' | 'male' | 'female' } {
     const sd = kind === 'sd';
     const gender = resolveGender(body.gender, body.prompt);
+    if (kind === 'klein' && hasRef) {
+      // edit instruction (BFL guide): say only what changes, most important first; the picture supplies the rest, so
+      // no card template / project style (describing the whole picture again makes klein copy it unchanged)
+      const say = (t: string) => { const x = t.trim(); return x && !/[.!?]$/.test(x) ? `${x}.` : x; };
+      const parts = [say(body.prompt)];
+      if (poseHint) parts.push(say(`Change the pose: ${poseHint}`));
+      if (body.gender === 'male' || body.gender === 'female') parts.push(`The character is ${body.gender === 'male' ? 'a man' : 'a woman'}.`);
+      if (body.keepLook) parts.push(KEEP_LOOK);
+      return { prompt: parts.filter(Boolean).join(' '), negative: '', gender };
+    }
     const g = genderWords(gender, kind);
     const subject = sd && body.tags ? toTags(body.prompt) : body.prompt;
     const main = fullPrompt(style, body.category, subject, body.useStyle);

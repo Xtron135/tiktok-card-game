@@ -44,6 +44,9 @@
   let refStrength = $state(0.6);
   // with a reference, a pose preset adds the pose in words (FLUX.2 klein / online models keep the character themselves)
   let pose = $state('');
+  // FLUX.2 klein edits: how much may change, and whether to add "keep the same face, hairstyle, outfit"
+  let freedom = $state<'low' | 'mid' | 'high'>('mid');
+  let keepLook = $state(true);
   let poses = $state<{ id: string; name: string; hint: string }[]>([]);
   /** Your own ComfyUI with SD checkpoints: tags, weights, img2img slider. */
   const ownComfy = $derived(s?.provider === 'comfyui' && !s.comfyui.managed);
@@ -55,7 +58,7 @@
   let sent = $state<{ prompt: string; negative: string } | null>(null);
   let pvTimer: ReturnType<typeof setTimeout> | null = null;
   $effect(() => {
-    const body = { prompt: prompt.trim() || '…', category, shape, useStyle, gender, tags, ...(refSel ? { ref: refSel.ref, pose: charMode ? pose : '' } : {}) };
+    const body = { prompt: prompt.trim() || '…', category, shape, useStyle, gender, tags, ...(refSel ? { ref: refSel.ref, pose: charMode ? pose : '', freedom, keepLook } : {}) };
     void s?.provider; void s?.comfyui.checkpoint; void style;
     if (pvTimer) clearTimeout(pvTimer);
     pvTimer = setTimeout(() => { void call<{ prompt: string; negative: string }>('POST', `projects/${project.id}/ai/preview`, body).then((r) => (sent = r)).catch(() => {}); }, 250);
@@ -142,7 +145,7 @@
     try {
       const sd = over.seed !== undefined ? over.seed : seed.trim() ? Number(seed) : undefined;
       const par = 'parent' in over ? over.parent : parent;
-      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), gender, tags, ...(refSel ? { ref: refSel.ref, refStrength, pose: charMode ? pose : '' } : {}) };
+      const body = { prompt: over.prompt ?? prompt, category: over.category ?? category, shape: over.shape ?? shape, n, useStyle, transparent: transparent && s.provider === 'openrouter', ...(sd !== undefined && Number.isFinite(sd) ? { seed: sd } : {}), ...(par ? { parent: par } : {}), gender, tags, ...(refSel ? { ref: refSel.ref, refStrength, pose: charMode ? pose : '', freedom, keepLook } : {}) };
       progress = s.provider === 'comfyui' ? 'ComfyUI is drawing… (first image after starting ComfyUI is slower)' : 'Making the image… (10–60 s)';
       if (s.provider === 'comfyui') {
         const t0 = Date.now();
@@ -295,7 +298,24 @@
                 {/each}
               </div>
               {#if s.provider === 'comfyui'}
-                <p class="small muted">FLUX.2 klein looks at the reference and keeps the character (face, hair, outfit, colours). A pose button adds the pose in words; say the action too, e.g. <i>blocking with the sword, sinister smile</i>. Try 2-4 images: small details (weapon, emblem) can still change.</p>
+                <div class="row">
+                  <label>How much may change<select bind:value={freedom}>
+                    <option value="low">a little (small edits: colours, face, items)</option>
+                    <option value="mid">medium (new pose, same framing)</option>
+                    <option value="high">a lot (new pose / angle / framing)</option>
+                  </select></label>
+                  <label class="inline" title="Adds: Keep the same face, hairstyle, outfit colours and art style."><input type="checkbox" bind:checked={keepLook} /> Keep the look (face, hair, outfit)</label>
+                </div>
+                <details class="tips" open>
+                  <summary class="small">💡 How to write an edit</summary>
+                  <ul class="small">
+                    <li>Write <b>only what changes</b>, as an order, most important first. Don't describe the picture again: the reference already shows it, and describing it makes klein copy it.</li>
+                    <li>Pose: <i>Change his pose: he leaps toward the viewer, both hands swinging the sword overhead.</i> Name arms, legs, direction and camera angle (<i>low angle, seen from the side, close-up</i>).</li>
+                    <li>Small edits: <i>Remove the logo and text.</i> · <i>Change the jacket to dark blue.</i> · <i>Make her smile.</i></li>
+                    <li>Body or gender: <i>Make the character a slim woman, keep the armour.</i> (untick "Keep the look" if the face should change too).</li>
+                    <li>Nothing changes? Pick <b>a lot</b> above and say the change more strongly. Nothing stays alike? Pick <b>a little</b>.</li>
+                  </ul>
+                </details>
                 {#if !s.localReady}<p class="small bad">FLUX.2 klein 9B is not fully downloaded yet (Local AI above).</p>{/if}
               {:else}
                 <p class="small muted">Works best with models made for this: <b>{s.provider === 'puter' ? 'gemini-3.1-flash-image' : 'google/gemini-2.5-flash-image'}</b> (Nano Banana) or GPT Image. Some models ignore the reference.</p>
@@ -348,7 +368,7 @@
           <div class="meta">
             <b>{j.prompt}</b>
             <small>{when(j.at)} · {j.provider} · {j.model} · seed {j.seed} · {j.category} · {j.shape}{j.ms ? ` · ${Math.round(j.ms / 1000)}s` : ''}{j.parent ? ` · more like ${j.parent}` : ''}</small>
-            {#if j.ref}<small class="refline"><img src="/api/ai/jobs/{j.id}/ref" alt="" /> 🎯 from {j.ref.from}{j.ref.mode === 'picture' ? ` · change ${Math.round((j.ref.strength ?? 0) * 100)}%` : j.ref.mode === 'character' ? ` · same character${j.ref.pose ? ` · pose ${j.ref.pose}` : ''}` : ''}</small>{/if}
+            {#if j.ref}<small class="refline"><img src="/api/ai/jobs/{j.id}/ref" alt="" /> 🎯 from {j.ref.from}{j.ref.mode === 'picture' ? ` · change ${Math.round((j.ref.strength ?? 0) * 100)}%` : j.ref.mode === 'character' ? ` · same character${j.ref.freedom ? ` · change: ${({ low: 'a little', mid: 'medium', high: 'a lot' } as Record<string, string>)[j.ref.freedom]}` : ''}${j.ref.pose ? ` · pose ${j.ref.pose}` : ''}` : ''}</small>{/if}
             {#if j.status === 'error'}<small class="bad">⚠ {j.error}</small>{:else if j.status === 'waiting'}<small class="muted">not finished</small>{/if}
             <div class="row"><button class="small-btn" onclick={() => reuse(j)}>Use again</button>{#if s.enabled}<button class="small-btn" disabled={busy || !ready} onclick={() => more(j)}>More like this</button>{/if}</div>
           </div>
@@ -395,6 +415,7 @@
   .refline { display: flex; align-items: center; gap: 6px; color: #e0c070 !important; } .refline img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
   .refbtn { width: 100%; }
   .modes { display: flex; gap: 16px; flex-wrap: wrap; }
+  .tips ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; } .tips summary { cursor: pointer; }
   .poses { display: flex; gap: 6px; flex-wrap: wrap; }
   .pose { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; width: 84px; } .pose.on { border-color: #ffd75e; background: #2a2f45; }
   .pose img { width: 72px; height: 72px; object-fit: contain; background: #000; border-radius: 4px; } .pose small { font-size: 10px; text-align: center; line-height: 1.1; }

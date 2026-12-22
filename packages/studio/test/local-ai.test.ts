@@ -256,16 +256,20 @@ describe('Studio-managed ComfyUI', () => {
     // same character, new pose: the reference goes into ReferenceLatent, the pose preset adds words
     const cj = await ai.generate(p.id, store.dir(p.id), GenerateBody.parse({ prompt: 'same warrior kneeling', category: 'cards', shape: 'portrait', ref: { job: job.id, i: 0 }, pose: 'lunge' }));
     expect(cj.status).toBe('done');
-    expect(cj.ref).toMatchObject({ mode: 'character', pose: 'lunge' });
-    expect(cj.fullPrompt).toContain('Use the reference image');
-    expect(cj.fullPrompt).toContain('lunging forward');
+    expect(cj.ref).toMatchObject({ mode: 'character', pose: 'lunge', freedom: 'mid', keepLook: true });
+    // edit instruction first, no card template / style, pose + keep-look sentences after it
+    expect(cj.fullPrompt).toBe('same warrior kneeling. Change the pose: lunging forward, thrusting weapon to the right, dynamic attack. Keep the same face, hairstyle, outfit colours and art style.');
     const cg = fc.graphs.at(-1);
     expect(cg['23'].class_type).toBe('ReferenceLatent');
     expect(cg['14'].inputs.positive).toEqual(['23', 0]);
+    expect(cg['21'].inputs.megapixels).toBe(0.45);
+    await ai.generate(p.id, store.dir(p.id), GenerateBody.parse({ prompt: 'make him jump', ref: { job: job.id, i: 0 }, freedom: 'high', keepLook: false, gender: 'male' }));
+    expect(fc.graphs.at(-1)['21'].inputs.megapixels).toBe(0.2);
+    expect(fc.graphs.at(-1)['6'].inputs.text).toBe('make him jump. The character is a man.');
     expect(fc.uploads.at(-1)).toMatch(/^tcg-ref-/);
     const pv = await ai.preview(store.dir(p.id), GenerateBody.parse({ prompt: 'x', ref: { job: job.id, i: 0 } }));
     expect(pv.kind).toBe('klein');
-    expect(pv.prompt).toContain('Use the reference image');
+    expect(pv.prompt).toBe('x. Keep the same face, hairstyle, outfit colours and art style.');
 
     expect(L.ownsProcess).toBe(true);
     ai.shutdown();
