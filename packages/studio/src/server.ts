@@ -1,7 +1,8 @@
 /**
  * Studio server (Configuration Mode): a separate process from the Live Runtime, so editing can never touch a
- * running stream. JSON API under /api + the built Studio page (studio.html). Local only:
- *  - binds 127.0.0.1
+ * running stream. JSON API under /api + the built Studio page (studio.html).
+ *  - binds 127.0.0.1, unless `lan` is on: then other devices on the same network get in with the access code
+ *    (see @tcg/shared/lan)
  *  - every write needs the header `x-tcg-studio: 1` and a local (or no) Origin. Browsers can't add that header
  *    from another site without a CORS preflight, which this server never allows.
  */
@@ -10,6 +11,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { writeFileAtomic } from '@tcg/shared';
+import { LanGuard, isLoopback, type LanSettings } from '@tcg/shared/lan';
 import { AssetLibrary, ART_SLOTS, CATEGORIES, artItems, setArt } from './assets.ts';
 import { buildProject, listBuilds, useBuild } from './build.ts';
 import { exportPack, importPack } from './pack.ts';
@@ -25,17 +27,12 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2',
 };
 
-export type StudioOptions = { store: ProjectStore; staticDir: string; userdata: string; port?: number; host?: string;
+export type StudioOptions = { store: ProjectStore; staticDir: string; userdata: string; port?: number; /** Local network access; left out = this PC only. */ lan?: LanSettings | undefined;
   /** POST /api/app/switch ("▶ Play" button): set when started by the launcher; returns false if not possible. */
   onSwitch?: ((to: 'game') => boolean) | undefined;
   /** AI image plugin overrides (tests). */
   ai?: Omit<AiOptions, 'userdata'> | undefined };
 export type RunningStudio = { server: Server; port: number; url: string; close(): Promise<void> };
-
-const local = (origin: string | undefined) => {
-  if (!origin || origin === 'null') return true;
-  try { const h = new URL(origin).hostname; return h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1'; } catch { return false; }
-};
 
 async function body(req: IncomingMessage, max: number): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -61,12 +58,13 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
   const root = resolve(o.staticDir);
   const liveFile = join(o.userdata, 'settings', 'live.json');
   const ai = new AiService({ userdata: o.userdata, ...o.ai });
+  const guard = new LanGuard(o.lan);
   let port = o.port ?? 7430;
   const liveProject = async (): Promise<string | null> => { try { return (await readJson<{ project?: string }>(liveFile)).project ?? null; } catch { return null; } };
 
   async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
     const m = req.method ?? 'GET';
-    if (m !== 'GET' && (req.headers['x-tcg-studio'] !== '1' || !local(req.headers.origin))) throw new StudioError('Forbidden', 403);
+    if (m !== 'GET' && (req.headers['x-tcg-studio'] !== '1' || !guard.originOk(req))) throw new StudioError('Forbidden', 403);
     const parts = url.pathname.split('/').filter(Boolean).slice(1); // after "api"
     const [a, id, b, c] = parts;
     if (a === 'info' && m === 'GET') return send(res, 200, { categories: CATEGORIES, artSlots: ART_SLOTS, liveProject: await liveProject(), canSwitch: !!o.onSwitch });
@@ -110,6 +108,8 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
       if (id === 'history' && m === 'GET') return send(res, 200, { jobs: await ai.history(url.searchParams.get('project') ?? undefined) });
       if (id === 'usage' && m === 'GET') return send(res, 200, await ai.usage());
       if (id === 'openrouter' && b === 'login' && m === 'POST') {
+        // OpenRouter sends the browser back to localhost, which only works on this PC
+        if (!isLoopback(req.socket.remoteAddress)) throw new StudioError('Do the OpenRouter login on the PC that runs the Studio. After that it works from every device.', 409);
         const q = await json(req, z.object({ limitUsd: z.number().min(0.5).max(10_000).optional() }));
         return send(res, 200, { url: ai.loginUrl(`http://localhost:${port}/api/ai/openrouter/callback`, q.limitUsd) });
       }
@@ -215,6 +215,7 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       try {
+        if (await guard.handle(req, res)) return;
         if (url.pathname.startsWith('/api/')) return await api(req, res, url);
         if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
         let p = decodeURIComponent(url.pathname);
@@ -233,9 +234,8 @@ export async function startStudio(o: StudioOptions): Promise<RunningStudio> {
       }
     })();
   });
-  const host = o.host ?? '127.0.0.1';
-  await new Promise<void>((ok, fail) => { server.once('error', fail); server.listen(o.port ?? 7430, host, () => { server.off('error', fail); ok(); }); });
+  await new Promise<void>((ok, fail) => { server.once('error', fail); server.listen(o.port ?? 7430, guard.bindHost, () => { server.off('error', fail); ok(); }); });
   const addr = server.address();
   port = typeof addr === 'object' && addr ? addr.port : (o.port ?? 7430);
-  return { server, port, url: `http://${host}:${port}`, close: () => { ai.shutdown(); return new Promise<void>((ok) => server.close(() => ok())); } };
+  return { server, port, url: `http://127.0.0.1:${port}`, close: () => { ai.shutdown(); return new Promise<void>((ok) => server.close(() => ok())); } };
 }

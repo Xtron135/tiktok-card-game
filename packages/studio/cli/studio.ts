@@ -5,6 +5,7 @@
  */
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { lanLines, loadLanSettings } from '@tcg/shared/lan';
 import { ProjectStore } from '../src/projects.ts';
 import { startStudio } from '../src/server.ts';
 
@@ -19,10 +20,12 @@ async function main(): Promise<void> {
   let stop: () => void = () => {};
   // "▶ Play" button: only when started by the launcher (run.bat), which starts the game after we exit.
   const onSwitch = process.send ? (to: 'game') => { setTimeout(() => { process.send?.({ type: 'switch', to }); stop(); }, 100); return true; } : undefined;
-  const s = await startStudio({ store, staticDir, userdata, port: Number(arg('port', '7430')), onSwitch });
+  const lan = await loadLanSettings(userdata);
+  const s = await startStudio({ store, lan, staticDir, userdata, port: Number(arg('port', '7430')), onSwitch });
   console.log('');
   console.log(`  Studio:    ${s.url}/studio.html`);
   console.log(`  Projects:  ${store.root}`);
+  for (const l of lanLines(lan, s.port, ['/studio.html'])) console.log(l);
   if (!process.send) console.log('  Press Ctrl+C to stop. (The LIVE game is separate: run.bat game)');
   stop = () => { void s.close().then(() => process.exit(0)); setTimeout(() => process.exit(0), 2000).unref(); };
   process.on('SIGINT', stop);

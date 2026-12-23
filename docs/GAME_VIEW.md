@@ -31,7 +31,7 @@ browser (Svelte 5, packages/game-client)  ⇄  WebSocket /ws  ⇄  Live Runtime 
 - `packages/runtime/src/view.ts` builds a render-ready **GameView** from the run state: names, texts, playable cards and their legal targets, intents (icon kind + damage), map node states, shop/reward legality. The browser never loads content files and never decides rules. It only sends commands.
 - `session.ts`: `LiveSession` (one run + gift pipeline). It accepts `game.command` (any engine command, validated by the reducer) and `game.newRun`. The gift/queue commands also exist on the server already, but have no UI yet.
 - `server.ts` serves the built client from `packages/game-client/dist` and runs the WebSocket using the `@tcg/protocol` envelope (hello → subscribe → snapshot; command → commandResult).
-  - It binds to 127.0.0.1 only.
+  - Other devices on the same network need the access code (`packages/shared/src/lan.ts`, see INSTALL.md). With network access off it binds to 127.0.0.1 only.
   - WebSocket connections from other websites are refused (Origin check).
   - Only files inside `dist` are served.
 - Topics used: `game.state`, `game.log`, `runtime.health`. Snapshots are coalesced (16 ms).

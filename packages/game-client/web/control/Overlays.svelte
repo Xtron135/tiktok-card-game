@@ -3,7 +3,8 @@
   import { c, cmd, toast } from './ctl.svelte.ts';
   const list = $derived(c.health?.overlays ?? []);
   const v = $derived(c.visual);
-  const url = (p: string) => `${location.origin}${p}`;
+  // always this PC's own address: LIVE Studio runs here and can't type the network access code
+  const url = (p: string) => `http://127.0.0.1:${location.port}${p}`;
   const keyOf = (p: string) => p.split('/').pop()!.replace(/\.html$/, '');
   async function copy(p: string) {
     try { await navigator.clipboard.writeText(url(p)); toast.show('Link copied. In LIVE Studio: Add source → Link → paste.'); }

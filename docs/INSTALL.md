@@ -16,6 +16,7 @@ Platform: **Windows 10/11 only** (the stream runs through TikTok LIVE Studio on 
 | Gift Lab: play + simulated TikTok gifts | `run.bat giftlab` (or menu 11) |
 | **Play in the browser + Control Panel** | menu **P** or just Enter (or `run.bat game`; menu 12 asks the difficulty first), opens http://127.0.0.1:7420/control.html and /game.html. TikTok connect, Super Attack, gift simulator, overlays and leaderboard: see [LIVE.md](./LIVE.md) |
 | **Studio: projects, art, Build for Live** | menu **S** (or `run.bat studio`, menu 13), opens http://127.0.0.1:7430/studio.html. See [STUDIO.md](./STUDIO.md) |
+| **Local network access** (phone / other PC): on, off, new code | `run.bat lan` (or menu 14), see below |
 | Uninstall | double-click **`uninstall.bat`** |
 
 ## What the run script does
@@ -34,6 +35,22 @@ Play and Studio never run at the same time, but you never need to go back to the
   first). If another project is selected, it asks to make that the LIVE project.
 - Keys in the run.bat window: **G** game, **S** Studio, **O** open the page again, **Q** or **Ctrl+C** stop and go
   back to the menu (the window stays open).
+
+### Open the game or Studio from a phone or another PC (same Wi-Fi / LAN)
+
+1. Start the game or the Studio as usual. The run.bat window prints the addresses for other devices, for example
+   `http://192.168.1.20:7420/game.html`, and a 6-digit **access code**.
+2. The first time, Windows Firewall asks about **Node.js**: tick **Private networks** and press **Allow**. If you never
+   saw that question or pressed Cancel: Windows Security → Firewall → *Allow an app through firewall* → Node.js → Private.
+   Your Wi-Fi must be set to **Private network** in Windows (Settings → Network → your Wi-Fi).
+3. Open the address on the other device and type the code. It is asked once per device, for the game and Studio together.
+
+- This PC never needs the code, and the overlay links in TikTok LIVE Studio stay `http://127.0.0.1:7420/...`.
+- Anyone with the code can use the control panel and edit your projects. Menu 14 makes a new code (this signs every
+  device out) or turns network access off. Restart the game or Studio after a change.
+- It is plain HTTP for home networks. Turn it off on public Wi-Fi, and never forward these ports on your router.
+- If the address changes after a router restart, look at the run.bat window again.
+- OpenRouter login (AI art) must be done on the PC itself.
 
 Requirements: internet for the first run. It uses the PowerShell 5.1 built into Windows, so there is nothing else to install.
 

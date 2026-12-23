@@ -2,13 +2,16 @@
  * Local HTTP + WebSocket server for the game view, control panel and (Phase 5) overlays.
  * - Static files from the built client (packages/game-client/dist). Only `.html` pages (LIVE Studio Link source rule).
  * - WebSocket at /ws using the @tcg/protocol envelope: hello → subscribe → snapshot per topic, command → commandResult.
- * - Binds to 127.0.0.1 only, and refuses WebSocket connections from web pages of other sites (Origin check).
+ * - Refuses WebSocket connections from web pages of other sites (Origin check).
+ * - Binds to 127.0.0.1 only, unless `lan` is on: then other devices on the same network get in with the access code
+ *   (see @tcg/shared/lan).
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { PROTOCOL_VERSION, SeqCounter, TOPICS, parseClientMessage, type ServerMessage, type Topic } from '@tcg/protocol';
+import { LanGuard, type LanSettings } from '@tcg/shared/lan';
 import type { LiveSession } from './session.ts';
 import { LOCAL_ICON_RE } from './gift-icons.ts';
 
@@ -18,19 +21,11 @@ const TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg', '.gif': 'image/gif', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 
-export type ServerOptions = { session: LiveSession; staticDir: string; port?: number | undefined; host?: string | undefined; version?: string | undefined; /** Built project images, served at /media/. */ mediaDir?: string | null | undefined;
+export type ServerOptions = { session: LiveSession; staticDir: string; port?: number | undefined; /** Local network access; left out = this PC only. */ lan?: LanSettings | undefined; version?: string | undefined; /** Built project images, served at /media/. */ mediaDir?: string | null | undefined;
   /** Host's own gift icon files (userdata/gift-icons/), served at /gift-icons/. */ giftIconDir?: string | null | undefined;
   /** `app.switch` command ("✎ Studio" button): set when started by the launcher; returns false if not possible. */
   onSwitch?: ((to: 'studio') => boolean) | undefined };
 export type RunningServer = { server: Server; port: number; url: string; close(): Promise<void> };
-
-export function isLocalOrigin(origin: string | undefined): boolean {
-  if (!origin || origin === 'null') return true; // LIVE Studio / file pages may send none
-  try {
-    const h = new URL(origin).hostname;
-    return h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1';
-  } catch { return false; }
-}
 
 export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const root = resolve(o.staticDir);
@@ -40,12 +35,16 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
 
   const media = o.mediaDir ? resolve(o.mediaDir) : null;
   const icons = o.giftIconDir ? resolve(o.giftIconDir) : null;
-  const server = createServer((req, res) => { void serveStatic(root, req, res, media, icons); });
+  const guard = new LanGuard(o.lan);
+  const server = createServer((req, res) => {
+    void guard.handle(req, res).then((done) => (done ? undefined : serveStatic(root, req, res, media, icons)))
+      .catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); });
+  });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
   server.on('upgrade', (req, socket, head) => {
     const path = (req.url ?? '').split('?')[0];
-    if (path !== '/ws' || !isLocalOrigin(req.headers.origin)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
+    if (path !== '/ws' || guard.check(req) !== 'ok' || !guard.originOk(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
@@ -84,12 +83,11 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     }
   });
 
-  const host = o.host ?? '127.0.0.1';
-  await new Promise<void>((ok, fail) => { server.once('error', fail); server.listen(o.port ?? 7420, host, () => { server.off('error', fail); ok(); }); });
+  await new Promise<void>((ok, fail) => { server.once('error', fail); server.listen(o.port ?? 7420, guard.bindHost, () => { server.off('error', fail); ok(); }); });
   const addr = server.address();
   const port = typeof addr === 'object' && addr ? addr.port : (o.port ?? 7420);
   return {
-    server, port, url: `http://${host}:${port}`,
+    server, port, url: `http://127.0.0.1:${port}`,
     close: () => new Promise<void>((ok) => { off(); for (const ws of subs.keys()) ws.terminate(); wss.close(); server.close(() => ok()); }),
   };
 }

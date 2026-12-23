@@ -2,7 +2,7 @@
 # First run downloads a private copy of Node.js 24 LTS into .runtime\ (no admin rights, nothing system-wide),
 # verifies its SHA-256, then installs the pinned npm packages. Later runs skip what is already there.
 # Usage:  run.bat            (menu)
-#         run.bat <command> [option]  (doctor | setup | tiktok | studio-check | assets | test | check | game | studio | play | sim | giftlab | repair), e.g. run.bat tiktok --anon
+#         run.bat <command> [option]  (doctor | setup | tiktok | studio-check | assets | test | check | game | studio | play | sim | giftlab | lan | repair), e.g. run.bat tiktok --anon
 # Updating: after `git pull` just run run.bat again. It notices a changed package-lock.json or Node version and
 # reinstalls automatically. `run.bat repair` forces a clean reinstall of Node + packages (your data is untouched).
 # run.bat strips leading dashes from the option (PowerShell 5.1 would read "--anon" as a parameter name); we add "--" back here.
@@ -128,6 +128,12 @@ function Run-Cmd([string]$cmd, [string[]]$rest) {
     } finally { Pop-Location }
     return
   }
+  if ($cmd -eq 'lan') {
+    # Local network access (phone / other PC): show, --on, --off, --new-code
+    Push-Location $Root
+    try { & node --disable-warning=ExperimentalWarning packages\runtime\cli\lan.ts @rest } finally { Pop-Location }
+    return
+  }
   if ($cmd -eq 'play' -or $cmd -eq 'sim' -or $cmd -eq 'giftlab') {
     # Phase 2/3 tools (TypeScript run directly by Node 24, no build step)
     $tool = if ($cmd -eq 'play') { 'packages\mode-roguelike\cli\play.ts' } elseif ($cmd -eq 'sim') { 'packages\mode-roguelike\cli\sim.ts' } else { 'packages\gift-pipeline\cli\gift-lab.ts' }
@@ -135,7 +141,7 @@ function Run-Cmd([string]$cmd, [string[]]$rest) {
     try { & node --disable-warning=ExperimentalWarning $tool @rest } finally { Pop-Location }
     return
   }
-  if (-not $scripts.ContainsKey($cmd)) { Warn "Unknown command '$cmd'. Use: $(($scripts.Keys + 'check', 'game', 'studio', 'play', 'sim', 'giftlab', 'repair') -join ' | ')"; return }
+  if (-not $scripts.ContainsKey($cmd)) { Warn "Unknown command '$cmd'. Use: $(($scripts.Keys + 'check', 'game', 'studio', 'play', 'sim', 'giftlab', 'lan', 'repair') -join ' | ')"; return }
   Push-Location $AppDir
   try { & node @($scripts[$cmd] + $rest) } finally { Pop-Location }
 }
@@ -171,6 +177,7 @@ while ($true) {
   Write-Host ' 11) Gift Lab (play + simulated TikTok gifts, no LIVE needed)'
   Write-Host ' 12) Play, choosing the difficulty first'
   Write-Host ' 13) Studio (same as S)'
+  Write-Host ' 14) Local network access (phone / other PC): on, off, new code'
   Write-Host '  0) Exit'
   $c = Read-Host 'Choose'
   if ($null -eq $c -or $c -eq '0' -or $c -eq 'q') { break }
@@ -200,5 +207,11 @@ while ($true) {
     Run-Cmd 'game' @('--difficulty', $d)
   }
   elseif ($c -eq '13') { Run-Cmd 'studio' @() }
-  elseif ($menu.ContainsKey($c)) { Run-Cmd $menu[$c] @() } else { Warn 'Pick P, S or 0-13' }
+  elseif ($c -eq '14') {
+    Run-Cmd 'lan' @()
+    $d = (Read-Host 'Type on / off / new (new access code), or Enter to keep').Trim().ToLower()
+    if ($d -eq 'on' -or $d -eq 'off') { Run-Cmd 'lan' @("--$d") }
+    elseif ($d -eq 'new') { Run-Cmd 'lan' @('--new-code') }
+  }
+  elseif ($menu.ContainsKey($c)) { Run-Cmd $menu[$c] @() } else { Warn 'Pick P, S or 0-14' }
 }

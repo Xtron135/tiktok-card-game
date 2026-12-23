@@ -1,7 +1,8 @@
 # Studio (Phase 6)
 
 The Studio is where you make your own version of the game without touching code: projects, art, checks and
-"Build for Live". It runs on your PC only, at **http://127.0.0.1:7430/studio.html**.
+"Build for Live". It runs on your PC, at **http://127.0.0.1:7430/studio.html**.
+To open it from another device on the same Wi-Fi, see [INSTALL.md](./INSTALL.md).
 
 ```
 run.bat studio        (or menu 13)
@@ -109,7 +110,8 @@ After saving, use **Validate & Build** → **Build for Live** so the game picks 
 
 ## Safety
 
-- Listens on 127.0.0.1 only. Every change needs the header `x-tcg-studio: 1` and a local Origin, so a web page you
+- Other devices on the same network need the 6-digit access code (or turn network access off: `run.bat lan`).
+- Every change needs the header `x-tcg-studio: 1` and an Origin from this PC's own address, so a web page you
   visit cannot change your projects.
 - Project ids are checked (letters, digits, `-`), and paths cannot leave the project folder.
 - `.tcgpack` import: zip only, max 5000 files / 500 MB, only project files (json, csv, images, audio) are taken,

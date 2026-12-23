@@ -7,7 +7,7 @@ import { FakeClock, SystemClock } from '@tcg/shared';
 import { loadContentFromDir } from '@tcg/mode-roguelike/node';
 import { botChoose, legalCommands, type Content } from '@tcg/mode-roguelike';
 import { parseRuleSet, type RuleSet } from '@tcg/gift-pipeline';
-import { LiveSession, buildGameView, intentSummary, isLocalOrigin, startServer, type GameView, type FxBatch, VisualFile, THEMES, type VisualView } from '../src/index.ts';
+import { LiveSession, buildGameView, intentSummary, startServer, type GameView, type FxBatch, VisualFile, THEMES, type VisualView } from '../src/index.ts';
 import { buildIsStale } from '../src/live-project.ts';
 
 const project = join(import.meta.dirname, '../../../examples/starter-project');
@@ -202,13 +202,6 @@ describe('game view', () => {
 });
 
 describe('server', () => {
-  it('only accepts local origins', () => {
-    expect(isLocalOrigin(undefined)).toBe(true);
-    expect(isLocalOrigin('http://127.0.0.1:7420')).toBe(true);
-    expect(isLocalOrigin('http://localhost:5173')).toBe(true);
-    expect(isLocalOrigin('https://evil.example')).toBe(false);
-  });
-
   it('serves game.html, pushes snapshots over WS, runs commands', async () => {
     const { content, rules } = await load();
     const dir = mkdtempSync(join(tmpdir(), 'tcg-static-'));

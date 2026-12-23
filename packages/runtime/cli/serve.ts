@@ -9,6 +9,7 @@ import { loadContentFromDir } from '@tcg/mode-roguelike/node';
 import { parseRuleSet } from '@tcg/gift-pipeline';
 import { JsonlJournal } from '@tcg/gift-pipeline/node';
 import { SystemClock } from '@tcg/shared';
+import { lanLines, loadLanSettings } from '@tcg/shared/lan';
 import { LiveSession } from '../src/session.ts';
 import { startServer } from '../src/server.ts';
 import { Leaderboards } from '../src/leaderboard.ts';
@@ -67,13 +68,15 @@ async function main(): Promise<void> {
   const onSwitch = process.send ? (to: 'studio') => { setTimeout(() => { process.send?.({ type: 'switch', to }); stop(); }, 100); return true; } : undefined;
   const giftIconDir = join(userdata, 'gift-icons'); // host's own gift pictures, linked as /gift-icons/<file>
   try { mkdirSync(giftIconDir, { recursive: true }); } catch { /* optional */ }
-  const srv = await startServer({ session, staticDir, port: Number(arg('port', '7420')), mediaDir: live.mediaDir, giftIconDir, onSwitch });
+  const lan = await loadLanSettings(userdata);
+  const srv = await startServer({ session, lan, staticDir, port: Number(arg('port', '7420')), mediaDir: live.mediaDir, giftIconDir, onSwitch });
   console.log('');
   console.log(`  Project:        ${live.sourceDir}${live.buildId ? `  (build ${live.buildId})` : ''}`);
   if (live.note) console.log(`  Note:           ${live.note}`);
   console.log(`  Game view:      ${srv.url}/game.html`);
   console.log(`  Control panel:  ${srv.url}/control.html   (gift simulator, queue, Super Attack, TikTok connect, overlay links)`);
   console.log('  Overlays:       see the control panel (each one is its own .html Link source for TikTok LIVE Studio)');
+  for (const l of lanLines(lan, srv.port, ['/game.html', '/control.html'])) console.log(l);
   if (!process.send) console.log('  Press Ctrl+C to stop.');
   let stopping = false;
   stop = () => {

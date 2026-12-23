@@ -2,8 +2,9 @@
  * Switch between the game and the Studio from the browser (run.bat launcher: only one runs at a time).
  * Shows a full-page "Starting…" cover, waits until the other app answers, then opens it in this tab.
  */
-export const GAME_URL = 'http://127.0.0.1:7420/game.html';
-export const STUDIO_URL = 'http://127.0.0.1:7430/studio.html';
+/** Same host name as this page, so switching also works from another device on the network. */
+export const GAME_URL = `http://${location.hostname}:7420/game.html`;
+export const STUDIO_URL = `http://${location.hostname}:7430/studio.html`;
 
 function cover(text: string): HTMLDivElement {
   const d = document.createElement('div');
