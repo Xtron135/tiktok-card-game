@@ -61,9 +61,15 @@ export const ActionTemplateSchema = z.object({
 });
 export type ActionTemplate = z.infer<typeof ActionTemplateSchema>;
 
+/** A titled group of rules for viewers and the host (e.g. "Buffs", "Nerfs"). Display only: never changes what a gift does. */
+export const GiftTableSchema = z.object({ id: IdSchema, title: z.string().trim().min(1, 'A gift table needs a title').max(60) });
+export type GiftTable = z.infer<typeof GiftTableSchema>;
+
 export const GiftRuleSchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
+  /** Gift table (RuleSet.giftTables id) this rule is listed under; none or unknown = listed without a table. */
+  table: z.string().optional(),
   enabled: z.boolean().default(true),
   tier: z.string().default('valueThreshold'),
   order: z.number().int().default(0),
@@ -151,6 +157,8 @@ export const RuleSetSchema = z.object({
   /** Highest priority first. Unknown tiers go last, in name order. */
   tiers: z.array(z.string().min(1)).default(['combo', 'specificGift', 'valueThreshold', 'fallback']),
   rules: z.array(GiftRuleSchema).default([]),
+  /** In display order. */
+  giftTables: z.array(GiftTableSchema).max(50).default([]),
   queues: QueueSettingsSchema.default(QueueSettingsSchema.parse({})),
   balancing: BalancingSchema.default(BalancingSchema.parse({})),
   superAttack: SuperAttackSettingsSchema.default(SuperAttackSettingsSchema.parse({})),
@@ -159,6 +167,8 @@ export const RuleSetSchema = z.object({
 }).superRefine((rs, ctx) => {
   const ids = new Set<string>();
   rs.rules.forEach((r, i) => { if (ids.has(r.id)) ctx.addIssue({ code: 'custom', message: `Duplicate rule id '${r.id}'`, path: ['rules', i, 'id'] }); ids.add(r.id); });
+  const tables = new Set<string>();
+  rs.giftTables.forEach((t, i) => { if (tables.has(t.id)) ctx.addIssue({ code: 'custom', message: `Duplicate gift table id '${t.id}'`, path: ['giftTables', i, 'id'] }); tables.add(t.id); });
 });
 export type RuleSet = z.infer<typeof RuleSetSchema>;
 

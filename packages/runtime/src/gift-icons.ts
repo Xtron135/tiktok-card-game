@@ -2,16 +2,18 @@
  * Gift icons: one picture per TikTok gift, for overlays (gift rules, later more).
  *  - `tiktok`: TikTok's own icon URL, learned automatically from real LIVE gifts (tiktok-live-connector gives
  *    gift.image.url_list in every gift message; normalizer.ts keeps the first URL as GiftEvent.gift.iconUrl).
- *  - `custom`: the host's own link, wins over `tiktok`. Either an https:// URL, or a file the host drops in
+ *    Before that, the official gift list (gift-catalog.ts) gives the icon, so every gift has one from the start.
+ *  - `custom`: the host's own link, wins over both. Either an https:// URL, or a file the host drops in
  *    userdata/gift-icons/ written as "/gift-icons/<file>" (served by server.ts).
  * Gifts are TikTok-wide (not per project), so this lives in userdata/settings/gift-icons.json:
- *   { "version": 1, "showOnOverlay": false, "gifts": { "rose": { "name": "Rose", "tiktok": "https://...", "custom": null } } }
+ *   { "version": 1, "showOnOverlay": true, "gifts": { "rose": { "name": "Rose", "tiktok": "https://...", "custom": null } } }
  * Keyed by lower-case gift name because gift rules name gifts, not TikTok gift ids.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { writeFileAtomic } from '@tcg/shared';
+import { findGift, type CatalogGift } from './gift-catalog.ts';
 
 export const LOCAL_ICON_RE = /^\/gift-icons\/[A-Za-z0-9 _.()-]+\.(png|webp|jpe?g|gif|svg)$/i;
 const IconUrl = z.string().max(2000).refine((s) => /^https:\/\/\S+$/i.test(s) || LOCAL_ICON_RE.test(s), 'Use an https:// link or /gift-icons/<file>.png');
@@ -24,18 +26,20 @@ const Entry = z.object({
 });
 export const GiftIconFileSchema = z.object({
   version: z.literal(1).default(1),
-  showOnOverlay: z.boolean().default(false),
+  showOnOverlay: z.boolean().default(true),
   gifts: z.record(z.string().max(64), Entry).default({}),
 });
 export type GiftIconEntry = z.infer<typeof Entry>;
 export type GiftIconData = z.infer<typeof GiftIconFileSchema>;
-export type GiftIconRow = { name: string; icon: string | null; tiktok: string | null; custom: string | null };
+export type GiftIconRow = { name: string; icon: string | null; tiktok: string | null; custom: string | null; coins: number | null };
+export type CatalogIndex = ReadonlyMap<string, CatalogGift>;
+const NO_CATALOG: CatalogIndex = new Map();
 
 export const giftKey = (name: string) => name.trim().toLowerCase();
-export const emptyGiftIcons = (): GiftIconData => ({ version: 1, showOnOverlay: false, gifts: {} });
-export const iconFor = (d: GiftIconData, name: string): string | null => {
+export const emptyGiftIcons = (): GiftIconData => ({ version: 1, showOnOverlay: true, gifts: {} });
+export const iconFor = (d: GiftIconData, name: string, cat: CatalogIndex = NO_CATALOG): string | null => {
   const e = d.gifts[giftKey(name)];
-  return e ? e.custom ?? e.tiktok : null;
+  return e?.custom ?? e?.tiktok ?? findGift(cat, name)?.icon ?? null;
 };
 
 /** Validate a custom icon link ('' or null clears it). */
@@ -66,13 +70,14 @@ export function setCustomIcon(d: GiftIconData, name: string, url: string | null)
 }
 
 /** Rows for the control panel: every gift the rules / simulator name, plus every gift seen so far. */
-export function giftIconRows(d: GiftIconData, names: readonly string[]): GiftIconRow[] {
+export function giftIconRows(d: GiftIconData, names: readonly string[], cat: CatalogIndex = NO_CATALOG): GiftIconRow[] {
   const seen = new Map<string, string>();
   for (const n of names) if (n.trim() && !seen.has(giftKey(n))) seen.set(giftKey(n), n.trim());
   for (const [k, e] of Object.entries(d.gifts)) if (!seen.has(k)) seen.set(k, e.name);
   return [...seen].map(([k, name]) => {
     const e = d.gifts[k];
-    return { name, icon: e ? e.custom ?? e.tiktok : null, tiktok: e?.tiktok ?? null, custom: e?.custom ?? null };
+    const official = findGift(cat, name);
+    return { name, icon: iconFor(d, name, cat), tiktok: e?.tiktok ?? official?.icon ?? null, custom: e?.custom ?? null, coins: official?.coins ?? null };
   });
 }
 

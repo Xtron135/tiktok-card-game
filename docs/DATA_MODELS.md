@@ -206,6 +206,7 @@ type GiftCatalogEntry = { giftId: string; name: string; icon?: AssetId | string;
 ```ts
 type GiftRule = {
   id: Id; name: string; enabled: boolean; tier: Id; order: number;
+  table?: Id;                                     // RuleSet.giftTables: { id, title }[] (display only)
   side: 'helpPlayer' | 'helpMonsters' | 'neutral';
   claim: 'exclusive' | 'shared' | 'firstMatchInTier';
 

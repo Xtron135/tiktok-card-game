@@ -6,14 +6,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describeEffects, type Content } from '@tcg/mode-roguelike';
-import { orderedRules, type GiftRule, type RuleSet } from '@tcg/gift-pipeline';
+import { orderedRules, type GiftRule, type GiftTable, type RuleSet } from '@tcg/gift-pipeline';
 import { writeFileAtomic } from '@tcg/shared';
-import { giftIconRows, iconFor, type GiftIconData, type GiftIconRow } from './gift-icons.ts';
+import { giftIconRows, iconFor, emptyGiftIcons, type CatalogIndex, type GiftIconData, type GiftIconRow } from './gift-icons.ts';
 
-/** `gifts`: the gifts this rule names, each with its icon (custom link, else TikTok's, else null) for overlays. */
-export type RuleRow = { id: string; name: string; enabled: boolean; side: string; when: string; does: string; timing: string; gifts: { name: string; icon: string | null }[] };
+/**
+ * `gifts`: the gifts this rule names, each with its icon (custom link, else TikTok's, else null) for overlays.
+ * `table`: id of its gift table, null = not in a table.
+ */
+export type RuleRow = { id: string; table: string | null; name: string; enabled: boolean; side: string; when: string; does: string; timing: string; gifts: { name: string; icon: string | null }[] };
+/** TikTok's official gift list: how many gifts we have, how fresh, and the last refresh problem. */
+export type CatalogStatus = { count: number; fetchedAt: string | null; refreshing: boolean; error: string | null };
 export type GiftRoute = { gift: string; coins: number; rules: string[] };
-export type RulesView = { rules: RuleRow[]; routes: GiftRoute[]; otherGifts: string; icons: { showOnOverlay: boolean; gifts: GiftIconRow[] } };
+export type RulesView = { tables: GiftTable[]; rules: RuleRow[]; routes: GiftRoute[]; otherGifts: string; icons: { showOnOverlay: boolean; gifts: GiftIconRow[]; catalog: CatalogStatus } };
 
 /** Gift names a rule mentions (filter list + combo parts), in order, no duplicates. */
 export function ruleGiftNames(r: GiftRule): string[] {
@@ -109,18 +114,20 @@ export function routeGift(rs: RuleSet, name: string, coins: number): string[] {
   return out;
 }
 
-export function buildRulesView(content: Content | null, rs: RuleSet, gifts: readonly { name: string; coinValue: number }[], icons: GiftIconData = { version: 1, showOnOverlay: false, gifts: {} }): RulesView {
+export function buildRulesView(content: Content | null, rs: RuleSet, gifts: readonly { name: string; coinValue: number }[], icons: GiftIconData = emptyGiftIcons(), cat: CatalogIndex = new Map(), catalog: CatalogStatus = { count: 0, fetchedAt: null, refreshing: false, error: null }): RulesView {
+  const tableIds = new Set(rs.giftTables.map((t) => t.id));
   const rows = orderedRules(rs).map((r) => ({
-    id: r.id, name: r.name, enabled: r.enabled, side: r.side, when: describeWhen(r), does: describeDoes(content, r), timing: timingText(r),
-    gifts: ruleGiftNames(r).map((n) => ({ name: n, icon: iconFor(icons, n) })),
+    id: r.id, table: r.table !== undefined && tableIds.has(r.table) ? r.table : null, name: r.name, enabled: r.enabled, side: r.side, when: describeWhen(r), does: describeDoes(content, r), timing: timingText(r),
+    gifts: ruleGiftNames(r).map((n) => ({ name: n, icon: iconFor(icons, n, cat) })),
   }));
   const named = [...orderedRules(rs).flatMap(ruleGiftNames), ...gifts.map((g) => g.name)];
   const fb = orderedRules(rs).find((r) => r.enabled && r.filter.gifts === 'any' && r.claim === 'exclusive');
   return {
+    tables: rs.giftTables,
     rules: rows,
     routes: gifts.map((g) => ({ gift: g.name, coins: g.coinValue, rules: routeGift(rs, g.name, g.coinValue) })),
     otherGifts: fb ? fb.name : 'No rule: other gifts only count on the leaderboard',
-    icons: { showOnOverlay: icons.showOnOverlay, gifts: giftIconRows(icons, named) },
+    icons: { showOnOverlay: icons.showOnOverlay, gifts: giftIconRows(icons, named, cat), catalog },
   };
 }
 

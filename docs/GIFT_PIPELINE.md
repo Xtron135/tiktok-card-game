@@ -51,6 +51,8 @@ See `examples/starter-project/live/gift_rules.json` (validated by `parseRuleSet`
 - `rules[]` fields:
   - `id`, `name`, `enabled`, `tier`, `side` (`helpPlayer` / `helpMonsters` / `neutral`)
   - `filter.gifts`, `aggregation`, `action`, `claim`
+  - `table` (optional): id of the gift table it is listed under
+- `giftTables[]`: `{ id, title }` in display order (overlay + control panel only, no effect on the game).
 - `claim` decides what happens after a rule matches:
   - `exclusive` (default): the gift is consumed, so lower tiers don't see it.
   - `shared`: the gift also counts for others, e.g. a community goal.

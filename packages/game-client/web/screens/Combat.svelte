@@ -38,6 +38,8 @@
   /** Leaving cards can't be clicked while they fly away. */
   function leave(node: Element, p: Parameters<typeof fly>[1]) { (node as HTMLElement).style.pointerEvents = 'none'; return fly(node, p); }
   const locked = $derived(ui.busy || fx.holding);
+  /** Gift damage waiting for the next attack. Live from the queue (not the held FX snapshot), so it goes away once used. */
+  const pendingDmg = $derived(conn.queue?.pendingDamage ?? 0);
 
   const ICON: Record<string, string> = { attack: '⚔', defend: '🛡', buff: '▲', debuff: '☠', attackDefend: '⚔🛡', attackDebuff: '⚔☠', special: '✦', unknown: '?' };
 
@@ -76,11 +78,14 @@
 <div class="combat">
   <div class="field">
     <div class="player" use:fxEl={'player'}>
+      {#if pendingDmg > 0}
+        <div class="pending" out:fly={{ y: -30, duration: d(250) }}>{#key pendingDmg}<div class="ptext">+{pendingDmg} Damage Next Turn</div>{/key}</div>
+      {/if}
       <div class="figure hero" class:pic={!!g.player.art}>{#if g.player.art}<img src={g.player.art} alt={g.player.name} draggable="false" />{:else}{g.player.name}{/if}</div>
       <HpBar hp={g.player.hp} maxHp={g.player.maxHp} block={g.player.block} />
       <Statuses list={g.player.statuses} />
-      {#if c.nextPlayerAttack}
-        <div class="mod">Next attack: +{c.nextPlayerAttack.add}{c.nextPlayerAttack.multiply !== 1 ? ` ×${c.nextPlayerAttack.multiply}` : ''}{c.nextPlayerAttack.execute ? ' EXECUTE' : ''}</div>
+      {#if c.nextPlayerAttack && (c.nextPlayerAttack.multiply !== 1 || c.nextPlayerAttack.execute)}
+        <div class="mod">Next attack:{c.nextPlayerAttack.multiply !== 1 ? ` ×${c.nextPlayerAttack.multiply}` : ''}{c.nextPlayerAttack.execute ? ' EXECUTE' : ''}</div>
       {/if}
     </div>
 
@@ -136,6 +141,11 @@
   .player, .monster { display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .figure { width: 220px; height: 220px; border-radius: 18px; background: var(--panel); border: 3px solid var(--border); display: flex; align-items: center; justify-content: center;
     font-size: 22px; font-weight: 700; text-align: center; padding: 10px; }
+  .player { position: relative; }
+  .pending { position: absolute; bottom: calc(100% + 16px); left: 50%; translate: -50% 0; white-space: nowrap; pointer-events: none; z-index: 4; }
+  .ptext { padding: 8px 20px; border-radius: 12px; background: #2a1208ee; border: 2px solid #ff9a4a; color: #ffc27a; font-size: 28px; font-weight: 900; text-shadow: 0 2px 6px #000; box-shadow: 0 0 20px #ff9a4a66; }
+  :global(html[data-motion='on']) .ptext { animation: ppop .35s ease-out; }
+  @keyframes ppop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: none; } }
   .hero { background: #1d2a22; border-color: #3f7a52; }
   .monsters { display: flex; gap: 40px; align-items: flex-end; }
   .monster { background: none; border: 3px solid transparent; border-radius: 18px; padding: 10px; }

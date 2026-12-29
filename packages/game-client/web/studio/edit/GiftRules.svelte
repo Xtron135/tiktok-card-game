@@ -4,6 +4,7 @@
   import Json from './Json.svelte';
   import ListPane from './ListPane.svelte';
   import { TIMINGS, uniqueId } from './schema.ts';
+  import catalog from '../../../../runtime/data/gift-catalog.json';
   import { call, toast } from '../api.svelte.ts';
   import type { Item, ProjectContent } from './content.svelte.ts';
   let { pc }: { pc: ProjectContent } = $props();
@@ -18,13 +19,31 @@
     ['combo', 'Combo (these gifts together)'], ['quantity', 'Count gifts'],
   ] as const;
   const SCOPES = [['viewer', 'one viewer'], ['community', 'everyone together'], ['giftType', 'per gift type'], ['viewerGiftType', 'one viewer, per gift type']] as const;
-  const KNOWN: Record<string, number> = { Rose: 1, TikTok: 1, 'Finger Heart': 5, Perfume: 20, Doughnut: 30, 'Hat and Mustache': 99, Lion: 29999 };
+  // coins per gift: the test bench shortcuts, then every official TikTok gift (for name suggestions)
+  const BENCH = ['Rose', 'TikTok', 'Finger Heart', 'Perfume', 'Doughnut', 'Hat and Mustache', 'Lion'];
+  const KNOWN: Record<string, number> = {};
+  for (const g of catalog.gifts) KNOWN[g.name] ??= g.coins;
 
   function setRs(patch: Record<string, unknown>) { pc.files[F] = { ...rs, ...patch }; pc.touch(F); }
   function upd(patch: Record<string, unknown>) {
     if (!r) return; const n = { ...r, ...patch };
     for (const [k, v] of Object.entries(patch)) if (v === undefined) delete n[k];
     setRs({ rules: rules.map((x) => (x.id === r.id ? n : x)) });
+  }
+  // ----- gift tables: titled groups of rules for the overlay + control panel (display only) -----
+  type Table = { id: string; title: string };
+  const tables = $derived((rs?.giftTables ?? []) as Table[]);
+  const inTable = (id: string) => rules.filter((x) => x.table === id);
+  const tableTitle = (x: Item) => tables.find((t) => t.id === x.table)?.title;
+  const loose = $derived(rules.filter((x) => tableTitle(x) === undefined));
+  function addTable() { setRs({ giftTables: [...tables, { id: uniqueId('gift_table', tables.map((t) => t.id)), title: `Gift Table ${tables.length + 1}` }] }); }
+  function renameTable(id: string, title: string) { setRs({ giftTables: tables.map((t) => (t.id === id ? { ...t, title } : t)) }); }
+  function moveTable(i: number, d: number) { const a = [...tables]; [a[i], a[i + d]] = [a[i + d]!, a[i]!]; setRs({ giftTables: a }); }
+  let confirmTable = $state<string | null>(null);
+  function delTable(id: string) {
+    if (inTable(id).length && confirmTable !== id) { confirmTable = id; setTimeout(() => (confirmTable = null), 3000); return; }
+    confirmTable = null;
+    setRs({ giftTables: tables.filter((t) => t.id !== id), rules: rules.map((x) => { if (x.table !== id) return x; const n = { ...x }; delete n.table; return n; }) });
   }
   const agg = $derived((r?.aggregation ?? {}) as any);
   function setAgg(patch: Record<string, unknown>) { const n = { ...agg, ...patch }; for (const [k, v] of Object.entries(patch)) if (v === undefined) delete n[k]; upd({ aggregation: n }); }
@@ -59,7 +78,7 @@
   let script = $state<Row[]>([{ at: 0, viewer: 'Oreo', gift: 'Rose', coins: 1, qty: 5, streak: true }, { at: 1, viewer: 'Bob', gift: 'Doughnut', coins: 30, qty: 1, streak: false }]);
   let result = $state<any>(null);
   let running = $state(false);
-  const benchGifts = $derived([...new Set([...Object.keys(KNOWN), ...rules.flatMap((x) => [...(Array.isArray(x.filter?.gifts) ? x.filter.gifts : []), ...((x.aggregation?.combo?.requires ?? x.aggregation?.combo?.steps ?? []).map((q: any) => q.gift))])])]);
+  const benchGifts = $derived([...new Set([...BENCH, ...rules.flatMap((x) => [...(Array.isArray(x.filter?.gifts) ? x.filter.gifts : []), ...((x.aggregation?.combo?.requires ?? x.aggregation?.combo?.steps ?? []).map((q: any) => q.gift))])])]);
   function addRow(gift: string) { const last = script.at(-1); script = [...script, { at: last ? last.at + 1 : 0, viewer: last?.viewer ?? 'Oreo', gift, coins: KNOWN[gift] ?? 10, qty: 1, streak: false }]; }
   async function run() {
     running = true;
@@ -70,16 +89,32 @@
 
 <div class="ed">
   <div>
-    <ListPane items={rules} selected={sel} onselect={(id) => (sel = id)} onadd={add} onduplicate={dup} ondelete={del} label={(x) => `${x.enabled === false ? '⏸ ' : ''}${x.name}`} sub={(x) => `${x.tier ?? ''} · ${x.aggregation?.mode}`} addText="+ New rule" />
+    <ListPane items={rules} selected={sel} onselect={(id) => (sel = id)} onadd={add} onduplicate={dup} ondelete={del} label={(x) => `${x.enabled === false ? '⏸ ' : ''}${x.name}`} sub={(x) => `${tableTitle(x) ? `📋 ${tableTitle(x)} · ` : ''}${x.tier ?? ''} · ${x.aggregation?.mode}`} addText="+ New rule" />
     {#if sel}<div class="mv"><button onclick={() => move(-1)}>↑ earlier</button><button onclick={() => move(1)}>↓ later</button></div>{/if}
     <p class="muted">Rules are tried by tier (combo → specific gift → value → fallback), then in list order. An "exclusive" rule uses up the gift; "shared" rules also get it.</p>
   </div>
   <div class="main">
     <Issues {pc} file={F} />
+    <section class="box">
+      <h3>📋 Gift tables</h3>
+      <p class="muted">Group your rules under a title (buffs, nerfs, gifts for enemies...). The Gift rules overlay shows one table after another, in this order. Pick each rule's table in its form below.</p>
+      {#each tables as t, i (t.id)}
+        <div class="tb">
+          <input value={t.title} maxlength="60" aria-label="Gift table title" placeholder="Title viewers see" oninput={(e) => renameTable(t.id, e.currentTarget.value)} />
+          <button class="small" disabled={i === 0} title="Show earlier" onclick={() => moveTable(i, -1)}>↑</button>
+          <button class="small" disabled={i === tables.length - 1} title="Show later" onclick={() => moveTable(i, 1)}>↓</button>
+          <button class="small x" onclick={() => delTable(t.id)}>{confirmTable === t.id ? 'Sure? Rules are kept' : 'Delete'}</button>
+          <div class="muted in">{#if inTable(t.id).length}{inTable(t.id).length} rule{inTable(t.id).length > 1 ? 's' : ''}: {inTable(t.id).map((x) => x.name.trim()).join(' · ')}{:else}No rules yet, so the overlay skips it.{/if}</div>
+        </div>
+      {/each}
+      {#if tables.length && loose.length}<p class="muted">Not in a table (shown last, without a title): {loose.map((x) => x.name.trim()).join(' · ')}</p>{/if}
+      <div><button disabled={tables.length >= 50} onclick={addTable}>+ New gift table</button></div>
+    </section>
     {#if r}
       <div class="grid">
         <label class="wide2">Name (shown in the control panel)<input value={r.name} oninput={(e) => upd({ name: e.currentTarget.value })} /></label>
         <label>Id<input value={r.id} disabled /></label>
+        <label>Gift table<select value={tableTitle(r) === undefined ? '' : r.table} onchange={(e) => upd({ table: e.currentTarget.value || undefined })}><option value="">(no table)</option>{#each tables as t (t.id)}<option value={t.id}>{t.title}</option>{/each}</select></label>
         <label class="chk"><input type="checkbox" checked={r.enabled !== false} onchange={(e) => upd({ enabled: e.currentTarget.checked })} /> Enabled</label>
         <label>Tier<select value={r.tier ?? 'valueThreshold'} onchange={(e) => upd({ tier: e.currentTarget.value })}>{#each rs.tiers ?? [] as t (t)}<option value={t}>{t}</option>{/each}</select></label>
         <label>Gift use<select value={r.claim ?? 'exclusive'} onchange={(e) => upd({ claim: e.currentTarget.value })}><option value="exclusive">exclusive (uses the gift up)</option><option value="shared">shared (others get it too)</option><option value="firstMatchInTier">first match in tier</option></select></label>
@@ -88,8 +123,9 @@
 
       <h3>1. Which gifts</h3>
       <div class="row">
-        <label class="wide2">Gift names (comma separated; empty = any gift)<input list="giftnames" value={giftsText} placeholder="any gift" onchange={(e) => setGifts(e.currentTarget.value)} /></label>
-        <datalist id="giftnames">{#each Object.keys(KNOWN) as g (g)}<option value={g}></option>{/each}</datalist>
+        <label class="wide2">Gift names (comma separated; empty = any gift)<input value={giftsText} placeholder="any gift" onchange={(e) => setGifts(e.currentTarget.value)} /></label>
+        <label>Add a TikTok gift<input list="giftnames" placeholder="type to search" onchange={(e) => { const n = e.currentTarget.value.trim(); if (n) { setGifts(giftsText ? `${giftsText}, ${n}` : n); e.currentTarget.value = ''; } }} /></label>
+        <datalist id="giftnames">{#each Object.keys(KNOWN) as g (g)}<option value={g}>{KNOWN[g]} coins</option>{/each}</datalist>
         <label>Min coins / gift<input class="n" type="number" min="0" value={r.filter?.minCoinValue ?? ''} onchange={(e) => setFilter('minCoinValue', e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value))} /></label>
         <label>Max coins / gift<input class="n" type="number" min="0" value={r.filter?.maxCoinValue ?? ''} onchange={(e) => setFilter('maxCoinValue', e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value))} /></label>
       </div>
@@ -209,6 +245,7 @@
   h3 { margin: 10px 0 0; font-size: 15px; } .muted { color: #8a93a8; font-size: 12px; margin: 0; } .warn { color: #f0c060; font-size: 13px; margin: 0; }
   code { color: #ffd75e; }
   .box { background: #121620; border: 1px solid #2a3142; border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .tb { display: grid; grid-template-columns: minmax(160px, 360px) auto auto auto 1fr; gap: 4px 6px; align-items: center; } .tb .in { grid-column: 1 / -1; }
   summary { cursor: pointer; color: #c9d4ec; }
   table { border-collapse: collapse; font-size: 13px; } th { text-align: left; color: #8a93a8; font-weight: 500; padding: 4px 6px; } td { padding: 3px 6px; vertical-align: top; }
   .res td { border-top: 1px solid #222838; } tr.monster b { color: #f0a090; }

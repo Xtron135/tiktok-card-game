@@ -35,6 +35,7 @@ browser (Svelte 5, packages/game-client)  ⇄  WebSocket /ws  ⇄  Live Runtime 
   - WebSocket connections from other websites are refused (Origin check).
   - Only files inside `dist` are served.
 - Topics used: `game.state`, `game.log`, `runtime.health`. Snapshots are coalesced (16 ms).
+- `queues.actions` also carries `pendingDamage`: all gift damage held for the next attack or turn. The game view shows it above the hero as "+X Damage Next Turn" and it goes away once the attack uses it. Gifts that act right away are not counted.
 - Gift journal: `userdata/sessions/<time>/pipeline.jsonl`.
 
 ## Dev tips

@@ -68,7 +68,9 @@ export async function validateProject(dir: string): Promise<Validated> {
   if (rules && content) {
     const enabled = rules.rules.filter((r) => r.enabled);
     if (rules.rules.length && !enabled.length) add('warning', 'gift_rules.json', 'All gift rules are disabled');
+    const tables = new Set(rules.giftTables.map((t) => t.id));
     for (const r of rules.rules) {
+      if (r.table !== undefined && !tables.has(r.table)) add('warning', `gift rule "${r.name}"`, `Its gift table "${r.table}" does not exist, so it is listed without a table`);
       const refs = { status: new Set<string>(), card: new Set<string>() };
       effectRefs(r.action, refs);
       for (const s of refs.status) if (!content.statuses.has(s)) add('error', `gift rule "${r.name}"`, `Uses buff/debuff "${s}" that does not exist`);

@@ -20,6 +20,7 @@ import { buildIsStale, resolveLiveProject } from '../src/live-project.ts';
 import { RuleSwitchFile } from '../src/rules-view.ts';
 import { VisualFile } from '../src/visual.ts';
 import { GiftIconFile } from '../src/gift-icons.ts';
+import { GiftCatalogFile } from '../src/gift-catalog.ts';
 
 const arg = (n: string, fb: string) => { const i = process.argv.indexOf(`--${n}`); return i > 0 && process.argv[i + 1] ? (process.argv[i + 1] as string) : fb; };
 
@@ -59,9 +60,10 @@ async function main(): Promise<void> {
   const leaderboards = new Leaderboards({ sessionId: stamp, now: () => clock.wallClock(), persistence: files, alltime: start.alltime, daily: start.daily });
   const session = new LiveSession({
     content: loaded.value, rules: rs.value, clock, journal, leaderboards, readLedgers: () => files.readAllLedgers(),
-    tiktokDriver: tiktokDriverFactory, tiktokSettings: new SettingsStore(userdata), ruleSwitches: new RuleSwitchFile(userdata, basename(live.sourceDir)), visual: new VisualFile(userdata), giftIcons: new GiftIconFile(userdata),
+    tiktokDriver: tiktokDriverFactory, tiktokSettings: new SettingsStore(userdata), ruleSwitches: new RuleSwitchFile(userdata, basename(live.sourceDir)), visual: new VisualFile(userdata), giftIcons: new GiftIconFile(userdata), giftCatalog: new GiftCatalogFile(userdata),
     difficulty: arg('difficulty', 'normal'), character: process.argv.includes('--character') ? arg('character', '') : undefined, seed: process.argv.includes('--seed') ? arg('seed', '') : undefined });
   session.start();
+  void session.refreshGiftCatalog(); // in the background; offline = keep the saved list
   let stop: () => void = () => {};
   // "✎ Studio" button (game view / control panel): only works when started by the launcher (run.bat), which
   // starts the Studio after we exit.

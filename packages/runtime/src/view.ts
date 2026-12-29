@@ -7,7 +7,7 @@ import {
   availableNodes, cardDef, describeEffects, legalCommands,
   type CardInstance, type Command, type Content, type EffectOp, type EngineEvent, type RunState, type StatusMap,
 } from '@tcg/mode-roguelike';
-import type { ActionInstance, BucketView, GiftPipeline, SuperAttackView } from '@tcg/gift-pipeline';
+import { triggerFor, type ActionInstance, type BucketView, type GiftPipeline, type SuperAttackView } from '@tcg/gift-pipeline';
 
 export type StatusView = { id: string; name: string; stacks: number; kind: 'buff' | 'debuff' | 'neutral'; text: string };
 export type CardView = {
@@ -241,6 +241,8 @@ export type QueueView = {
   paused: boolean; giftsPaused: boolean; giftBacklog: number;
   actions: ActionView[]; recentDone: ActionView[]; current: ActionView | null;
   buckets: (BucketView & { closesInMs: number | null })[];
+  /** Gift damage held for the next attack / turn ("+X Damage Next Turn" above the hero). 0 = nothing waiting. */
+  pendingDamage: number;
 };
 
 export function actionView(a: ActionInstance, now: number): ActionView {
@@ -253,7 +255,34 @@ export function actionView(a: ActionInstance, now: number): ActionView {
   };
 }
 
-export function buildQueueView(p: GiftPipeline): QueueView {
+/** Damage these effects add for the player: bonus on the next attack + direct hits on monsters. */
+function bonusDamage(effects: readonly EffectOp[]): number {
+  let sum = 0;
+  for (const e of effects) {
+    if (e.op === 'modifyNext') { if (e.scope === 'playerAttack' && isNum(e.add)) sum += e.add; }
+    else if (e.op === 'damage' || e.op === 'loseHp') {
+      if (e.target === 'player' || e.target === 'self' || !isNum(e.amount)) continue;
+      sum += e.amount * (e.op === 'damage' && isNum(e.hits) ? Math.max(1, e.hits) : 1);
+    } else if (e.op === 'repeat' && isNum(e.times)) sum += e.times * bonusDamage(e.effects);
+  }
+  return sum;
+}
+
+/**
+ * Total gift damage still waiting for its moment in this fight: actions held in the queue, plus the bonus the
+ * engine already stored for the next attack (a held action moves there when its wait times out).
+ * Immediate actions and actions held for the next fight are not counted.
+ */
+export function pendingGiftDamage(p: GiftPipeline, s: RunState): number {
+  let sum = s.combat?.nextPlayerAttack?.add ?? 0;
+  for (const a of p.actions.list()) {
+    const at = a.status === 'waitingForTrigger' ? triggerFor(a.timing) : null;
+    if (at?.startsWith('combat.') && at !== 'combat.start') sum += bonusDamage(a.effects);
+  }
+  return Math.max(0, Math.floor(sum));
+}
+
+export function buildQueueView(p: GiftPipeline, s: RunState): QueueView {
   const now = p.clock.now();
   const done = p.actions.completed();
   return {
@@ -262,6 +291,7 @@ export function buildQueueView(p: GiftPipeline): QueueView {
     recentDone: done.slice(-15).reverse().map((a) => actionView(a, now)),
     current: p.actions.current ? actionView(p.actions.current, now) : null,
     buckets: p.buckets().map((b) => ({ ...b, closesInMs: b.closesAt === null ? null : Math.max(0, Math.round(b.closesAt - now)) })),
+    pendingDamage: pendingGiftDamage(p, s),
   };
 }
 

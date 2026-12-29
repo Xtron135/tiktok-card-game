@@ -7,7 +7,7 @@ import { FakeClock, SystemClock } from '@tcg/shared';
 import { loadContentFromDir } from '@tcg/mode-roguelike/node';
 import { botChoose, legalCommands, type Content } from '@tcg/mode-roguelike';
 import { parseRuleSet, type RuleSet } from '@tcg/gift-pipeline';
-import { LiveSession, buildGameView, intentSummary, startServer, type GameView, type FxBatch, VisualFile, THEMES, type VisualView } from '../src/index.ts';
+import { LiveSession, buildGameView, intentSummary, startServer, type GameView, type QueueView, type FxBatch, VisualFile, THEMES, type VisualView } from '../src/index.ts';
 import { buildIsStale } from '../src/live-project.ts';
 
 const project = join(import.meta.dirname, '../../../examples/starter-project');
@@ -48,6 +48,33 @@ describe('game view', () => {
     const g = buildGameView(s.content, s.bridge.state);
     expect(g.phase).toBe('combat');
     expect(g.player.block).toBeGreaterThanOrEqual(10);
+  });
+
+  it('gift damage held for the next attack is totalled, and gone once the attack is played', async () => {
+    const s = await session('pending-dmg');
+    const pending = () => (s.view('queues.actions') as QueueView).pendingDamage;
+    const send = (nickname: string, id: string, name: string, coinValue: number) => {
+      s.handle('sim.gift', { viewer: { id: nickname, nickname }, gift: { id, name, coinValue }, qty: 1 });
+      for (let i = 0; i < 12; i++) { (s.clock as FakeClock).advance(700); s.step(); }
+    };
+    const v = toCombat(s);
+    expect(pending()).toBe(0);
+    send('Oreo', 'g-hat', 'Hat and Mustache', 2); // right away: never shown as pending
+    expect(pending()).toBe(0);
+    send('Oreo', 'g-perfume', 'Perfume', 20);
+    expect(pending()).toBe(20);
+    send('Bob', 'g-perfume', 'Perfume', 20);
+    send('Bob', 'g-lion', 'Lion', 29999); // execute: no damage number
+    expect(pending()).toBe(40);
+    // nobody attacks for 90 s: the bonus moves from the queue into the engine, the total must not change
+    for (let i = 0; i < 150; i++) { (s.clock as FakeClock).advance(700); s.step(); }
+    expect((s.view('queues.actions') as QueueView).actions.length).toBe(0);
+    expect(s.bridge.state.combat!.nextPlayerAttack!.add).toBe(40);
+    expect(pending()).toBe(40);
+    const atk = buildGameView(s.content, s.bridge.state).combat!.hand.find((c) => c.playable && c.type === 'attack' && c.target === 'singleEnemy')!;
+    expect(v.phase).toBe('combat');
+    expect(s.hostCommand({ type: 'playCard', uid: atk.uid, target: atk.targets[0]! }).ok).toBe(true);
+    expect(pending()).toBe(0);
   });
 
   it('FX feed: card play, hits, monster turn and gift actions with viewer names', async () => {

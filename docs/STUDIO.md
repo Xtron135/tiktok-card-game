@@ -94,6 +94,9 @@ written** and the problems are listed. **Undo changes** reloads the file from di
   every N coins/gifts goal, combos in any order or in sequence), what happens (effects with `coins`/`qty`), when
   (right away, next attack, before monsters act, ...), queue text, priority, merge, cooldown, plus Super Attack
   defaults and safety limits. Order and tier decide which rule gets a gift first.
+- **Gift tables** (top of the Gift rules tab): make as many titled tables as you like (rename, reorder, delete), then
+  pick **Gift table** in each rule. They only group rules for viewers and for you; what a gift does never changes.
+  Deleting a table keeps its rules.
 - **Test bench** (Gift rules tab): list gifts (time, viewer, gift, coins, qty, streak), press **Run test**: the
   rules on screen (even unsaved) run through the real gift pipeline with virtual time and you see every action that
   would be queued, what is still collecting, and gifts that match no rule. No game or LIVE needed.

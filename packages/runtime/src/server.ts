@@ -37,7 +37,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   const icons = o.giftIconDir ? resolve(o.giftIconDir) : null;
   const guard = new LanGuard(o.lan);
   const server = createServer((req, res) => {
-    void guard.handle(req, res).then((done) => (done ? undefined : serveStatic(root, req, res, media, icons)))
+    void guard.handle(req, res).then((done) => (done ? undefined : serveStatic(session, root, req, res, media, icons)))
       .catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); });
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
@@ -92,13 +92,14 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
   };
 }
 
-async function serveStatic(root: string, req: IncomingMessage, res: ServerResponse, media: string | null = null, icons: string | null = null): Promise<void> {
+async function serveStatic(session: LiveSession, root: string, req: IncomingMessage, res: ServerResponse, media: string | null = null, icons: string | null = null): Promise<void> {
   try {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
     let path = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
     if (path === '/') { res.writeHead(302, { location: '/control.html' }).end(); return; }
     if (path === '/favicon.ico') { res.writeHead(204).end(); return; }
     if (path === '/api/health') { res.writeHead(200, { 'content-type': TYPES['.json']! }).end('{"ok":true}'); return; }
+    if (path === '/api/gift-catalog') { res.writeHead(200, { 'content-type': TYPES['.json']!, 'cache-control': 'no-cache' }).end(req.method === 'HEAD' ? undefined : JSON.stringify(session.giftCatalog())); return; }
     if (path.startsWith('/media/')) {
       const name = path.slice(7);
       if (!media || !/^[A-Za-z0-9_.-]+\.webp$/.test(name)) { res.writeHead(404).end(); return; }

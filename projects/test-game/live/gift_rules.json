@@ -9,7 +9,7 @@
   "rules": [
     {
       "id": "five_roses_heal",
-      "name": "5 Roses (same viewer, 5 s) = Heal 10",
+      "name": "Heal 10 HP",
       "tier": "combo",
       "filter": {
         "gifts": [
@@ -47,7 +47,7 @@
     },
     {
       "id": "rose_heart_block",
-      "name": "Rose + Finger Heart = +10 Block right away",
+      "name": " +10 Block",
       "tier": "combo",
       "filter": {
         "gifts": [
@@ -89,7 +89,7 @@
     },
     {
       "id": "perfume_power",
-      "name": "Perfume = +20 damage on the next attack",
+      "name": "+20 damage",
       "tier": "specificGift",
       "filter": {
         "gifts": [
@@ -117,7 +117,7 @@
     },
     {
       "id": "lion_execute",
-      "name": "Lion = next attack executes (not bosses)",
+      "name": "Execute (Non Boss)",
       "tier": "specificGift",
       "filter": {
         "gifts": [
@@ -172,7 +172,7 @@
     },
     {
       "id": "coins_to_damage",
-      "name": "Any other gift: coins = damage (same viewer, 1.5 s debounce)",
+      "name": "Other Gift: 1 Coins = 1 Damage",
       "tier": "fallback",
       "aggregation": {
         "mode": "totalValue",

@@ -13,6 +13,7 @@ import {
 import { LeaderboardFiles } from '../src/leaderboard-fs.ts';
 import { SettingsStore } from '../src/settings.ts';
 import { GiftIconFile, emptyGiftIcons, type GiftIconData } from '../src/gift-icons.ts';
+import { GiftCatalogFile, fetchGiftList, parseGiftList, type CatalogGift, type GiftCatalog } from '../src/gift-catalog.ts';
 
 const settle = () => new Promise((r) => setImmediate(r));
 let n = 0;
@@ -208,17 +209,17 @@ describe('TikTok source', () => {
 
 // ---------- session integration ----------
 
-describe('live session (Phase 5)', () => {
-  const project = join(import.meta.dirname, '../../../examples/starter-project');
-  async function make(extra: Partial<ConstructorParameters<typeof LiveSession>[0]> = {}) {
-    const c = await loadContentFromDir(project);
-    if (!c.ok) throw new Error('content');
-    const r = parseRuleSet(JSON.parse(readFileSync(join(project, 'live', 'gift_rules.json'), 'utf8')));
-    if (!r.ok) throw new Error('rules');
-    const clock = new FakeClock(0);
-    return { clock, s: new LiveSession({ content: c.value, rules: r.value, clock, seed: 'p5', stepMs: 0, ...extra }) };
-  }
+const project = join(import.meta.dirname, '../../../examples/starter-project');
+async function make(extra: Partial<ConstructorParameters<typeof LiveSession>[0]> = {}) {
+  const c = await loadContentFromDir(project);
+  if (!c.ok) throw new Error('content');
+  const r = parseRuleSet(JSON.parse(readFileSync(join(project, 'live', 'gift_rules.json'), 'utf8')));
+  if (!r.ok) throw new Error('rules');
+  const clock = new FakeClock(0);
+  return { clock, s: new LiveSession({ content: c.value, rules: r.value, clock, seed: 'p5', stepMs: 0, ...extra }) };
+}
 
+describe('live session (Phase 5)', () => {
   it('simulated gifts reach the session leaderboard and gift alerts with display names', async () => {
     const { s, clock } = await make();
     expect(s.handle('sim.gift', { viewer: { id: '7001', nickname: 'Oreo' }, gift: { id: 'g-rose', name: 'Rose', coinValue: 1, streakable: true }, qty: 5 }).ok).toBe(true);
@@ -292,13 +293,38 @@ describe('live session (Phase 5)', () => {
     expect((s2.view('rules.gift') as RV).rules.find((r) => r.id === 'lion_execute')!.enabled).toBe(false);
   });
 
+  it('gift tables: titles in order, rules know their table, unknown table = none, switches keep the tables', async () => {
+    const raw = JSON.parse(readFileSync(join(project, 'live', 'gift_rules.json'), 'utf8')) as { giftTables?: unknown; rules: { id: string; table?: string }[] };
+    expect(parseRuleSet(raw)).toMatchObject({ ok: true, value: { giftTables: [] } }); // projects made before gift tables
+    raw.giftTables = [{ id: 'buffs', title: ' For the player ' }, { id: 'nerfs', title: 'Nerfs' }];
+    raw.rules.find((r) => r.id === 'five_roses_heal')!.table = 'buffs';
+    raw.rules.find((r) => r.id === 'lion_execute')!.table = 'deleted_table';
+    const r = parseRuleSet(raw);
+    if (!r.ok) throw new Error('rules');
+    const { s } = await make({ rules: r.value });
+    type RV = { tables: { id: string; title: string }[]; rules: { id: string; table: string | null }[] };
+    const check = () => {
+      const v = s.view('rules.gift') as RV;
+      expect(v.tables).toEqual([{ id: 'buffs', title: 'For the player' }, { id: 'nerfs', title: 'Nerfs' }]);
+      expect(v.rules.find((x) => x.id === 'five_roses_heal')!.table).toBe('buffs');
+      expect(v.rules.find((x) => x.id === 'lion_execute')!.table).toBeNull();
+      expect(v.rules.find((x) => x.id === 'perfume_power')!.table).toBeNull();
+    };
+    check();
+    expect(s.handle('rules.setEnabled', { id: 'perfume_power', value: false }).ok).toBe(true);
+    check();
+    expect(parseRuleSet({ giftTables: [{ id: 'a', title: '  ' }] }).ok).toBe(false);
+    expect(parseRuleSet({ giftTables: [{ id: 'a', title: 'A' }, { id: 'a', title: 'B' }] }).ok).toBe(false);
+  });
+
   it('gift icons: TikTok icon learned from real gifts only, custom link wins, bad links refused, saved', async () => {
     const d = fakeDriver({ probes: [{ roomId: 'R1', status: 2 }], opens: [true] });
     const saves: GiftIconData[] = [];
     const { s, clock } = await make({ tiktokDriver: d.factory, giftIcons: { load: emptyGiftIcons, save: async (x) => { saves.push(x); } } });
     type RV = { rules: { id: string; gifts: { name: string; icon: string | null }[] }[]; icons: { showOnOverlay: boolean; gifts: { name: string; icon: string | null; tiktok: string | null; custom: string | null }[] } };
     let v = s.view('rules.gift') as RV;
-    expect(v.icons.showOnOverlay).toBe(false);
+    expect(v.icons.showOnOverlay).toBe(true);
+    expect(s.handle('giftIcons.refreshCatalog', {}).ok).toBe(false); // no list in this mode
     expect(v.icons.gifts.map((g) => g.name)).toEqual(expect.arrayContaining(['Rose', 'Finger Heart', 'Lion']));
     expect(v.rules.find((r) => r.id === 'five_roses_heal')!.gifts).toEqual([{ name: 'Rose', icon: null }]);
     // simulated gifts never teach icons
@@ -324,6 +350,54 @@ describe('live session (Phase 5)', () => {
     expect(saves.at(-1)).toMatchObject({ showOnOverlay: true, gifts: { rose: { name: 'Rose', giftId: '5655', custom: null } } });
     const h = s.view('runtime.health') as { overlays: { path: string }[] };
     expect(h.overlays.some((o) => o.path === '/overlay/gift-rules.html')).toBe(true);
+  });
+});
+
+describe('official TikTok gift list', () => {
+  const G = (id: string, name: string, coins: number, icon = `https://p16.example/${id}.webp`): CatalogGift => ({ id, name, coins, icon });
+  type RV = { rules: { id: string; gifts: { name: string; icon: string | null }[] }[]; icons: { gifts: { name: string; icon: string | null; coins: number | null }[]; catalog: { count: number; refreshing: boolean; error: string | null } } };
+
+  it('ships with every gift the starter rules and the simulator name', () => {
+    const c = new GiftCatalogFile(mkdtempSync(join(tmpdir(), 'gc-'))).load();
+    expect(c.gifts.length).toBeGreaterThan(500);
+    for (const [name, coins] of [['Rose', 1], ['TikTok', 1], ['Finger Heart', 5], ['Perfume', 20], ['Doughnut', 30], ['Hat and Mustache', 99], ['Lion', 29999]] as const)
+      expect(c.gifts.find((g) => g.name === name)?.coins).toBe(coins);
+  });
+
+  it('reads the TikTok answer: cleans names, skips broken entries and repeats, refuses junk', async () => {
+    const image = { url_list: ['https://p16.example/a.webp', 'https://p19.example/a.webp'] };
+    const raw = { data: { gifts: [{ id: 1, name: '\u00a0Let  it fly ', diamond_count: 9, image }, { id: 1, name: 'Again', diamond_count: 9, image }, { id: 2, name: 'No icon', diamond_count: 1 }] } };
+    expect(parseGiftList(raw)).toEqual([{ id: '1', name: 'Let it fly', coins: 9, icon: 'https://p16.example/a.webp' }]);
+    expect(() => parseGiftList({ data: {} })).toThrow(/gift list/);
+    const answer = (body: string, status = 200) => (async () => new Response(body, { status })) as typeof fetch;
+    expect(await fetchGiftList(answer(JSON.stringify(raw)))).toHaveLength(1);
+    await expect(fetchGiftList(answer('<html>'))).rejects.toThrow(/gift list/);
+    await expect(fetchGiftList(answer('', 403))).rejects.toThrow(/403/);
+  });
+
+  it('gives rules their icons, refreshes when stale, keeps the old list when TikTok fails; custom link wins', async () => {
+    let next: () => Promise<CatalogGift[]> = async () => [G('5655', 'Rose', 1, 'https://p16.example/new-rose.webp')];
+    let fetches = 0;
+    const saves: GiftCatalog[] = [];
+    const start: GiftCatalog = { version: 1, fetchedAt: '2020-01-01T00:00:00.000Z', gifts: [G('5655', 'Rose', 1), G('5487', 'Finger Heart', 5)] };
+    const { s } = await make({ giftCatalog: { load: () => start, save: async (c) => { saves.push(c); }, fetch: () => { fetches++; return next(); } } });
+    const icons = () => (s.view('rules.gift') as RV).rules.find((r) => r.id === 'rose_heart_block')!.gifts.map((g) => g.icon);
+    expect(icons()).toEqual(['https://p16.example/5655.webp', 'https://p16.example/5487.webp']);
+    await s.refreshGiftCatalog();
+    expect(icons()).toEqual(['https://p16.example/new-rose.webp', 'https://p16.example/5487.webp']); // gone from the new list = kept
+    expect(saves).toHaveLength(1);
+    await s.refreshGiftCatalog(); // fresh now: no second request
+    expect(fetches).toBe(1);
+    next = async () => { throw new Error('blocked'); };
+    expect(s.handle('giftIcons.refreshCatalog', {}).ok).toBe(true);
+    await settle(); await settle();
+    expect(fetches).toBe(2);
+    const v = s.view('rules.gift') as RV;
+    expect(v.icons.catalog).toMatchObject({ count: 2, refreshing: false, error: 'blocked' });
+    expect(v.icons.gifts.find((g) => g.name === 'Lion')).toMatchObject({ icon: null, coins: null });
+    expect(s.giftCatalog().map((g) => g.name)).toEqual(['Rose', 'Finger Heart']);
+    s.handle('giftIcons.set', { gift: 'Rose', url: 'https://x.example/mine.png' });
+    expect(icons()[0]).toBe('https://x.example/mine.png');
   });
 });
 

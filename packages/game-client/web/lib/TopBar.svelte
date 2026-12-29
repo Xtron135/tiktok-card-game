@@ -50,7 +50,7 @@
   {/if}
   <button onclick={() => (ui.showNewRun = true)}>New run</button>
   <button onclick={() => (ui.showDeck = !ui.showDeck)}>Deck ({g.player.deckSize})</button>
-  <a class="navbtn" href="/control.html" target="tcg-control" title="Control panel (gifts, Super Attack, TikTok, overlays, look & sound)">🎛</a>
+  <a class="navbtn" href="/control.html" target="tcg-control" title="Control panel (gifts, Super Attack, TikTok, overlays, look & sound)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v6M5 15v6M12 3v10M12 19v2M19 3v2M19 11v10" /><circle cx="5" cy="12" r="2.6" /><circle cx="12" cy="16" r="2.6" /><circle cx="19" cy="8" r="2.6" /></svg>Control Panel</a>
   <button title="Stop the game and edit in the Studio" onclick={toStudio}>✎ Studio</button>
   <span class="conn {conn.status}">{conn.status}</span>
 </div>
@@ -58,7 +58,9 @@
 <style>
   .top { position: absolute; top: 0; left: 0; right: 0; height: 70px; display: flex; align-items: center; gap: 22px; padding: 0 24px; background: #141824; border-bottom: 2px solid #2a3142; font-size: 20px; z-index: 6; }
   .name { font-weight: 700; } .hp { color: #ff7b6b; font-weight: 700; } .gold { color: var(--accent); font-weight: 700; }
-  .navbtn { text-decoration: none; color: inherit; background: color-mix(in srgb, var(--panel) 80%, #fff 8%); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+  .navbtn { text-decoration: none; color: inherit; background: color-mix(in srgb, var(--panel) 80%, #fff 8%); border: 1px solid var(--border); border-radius: 8px; padding: 10px 18px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; }
+  .navbtn:hover { background: color-mix(in srgb, var(--panel) 70%, #fff 16%); border-color: color-mix(in srgb, var(--border) 60%, #fff 30%); }
+  .navbtn svg { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
   .attr { color: #f0a040; font-weight: 700; }
   .potions, .relics { display: flex; gap: 8px; }
   .potion { padding: 6px 10px; font-size: 15px; } .potion.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }

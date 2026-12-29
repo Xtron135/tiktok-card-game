@@ -17,7 +17,8 @@ import { buildGameView, buildQueueView, describeEvent, type LogEntry, type LogKi
 import { Leaderboards, isSimulatedGift, type BoardScope, type LedgerRow } from './leaderboard.ts';
 import { TikTokSource, type DriverFactory } from './tiktok.ts';
 import { applyRuleSwitches, buildRulesView } from './rules-view.ts';
-import { checkIconUrl, emptyGiftIcons, learnTikTokIcon, setCustomIcon, type GiftIconData, type GiftIconPort } from './gift-icons.ts';
+import { CATALOG_MAX_AGE_MS, emptyCatalog, indexByName, mergeGifts, type CatalogGift, type GiftCatalog, type GiftCatalogPort } from './gift-catalog.ts';
+import { checkIconUrl, emptyGiftIcons, iconFor, learnTikTokIcon, setCustomIcon, type GiftIconData, type GiftIconPort } from './gift-icons.ts';
 
 export type GiftAlert = { seq: number; at: string; name: string; gift: string; qty: number; coins: number; iconUrl: string | null; simulated: boolean };
 
@@ -89,6 +90,8 @@ export const SessionCommands = {
   /** Custom icon link for one gift (null / '' = back to TikTok's own icon). */
   'giftIcons.set': z.object({ gift: z.string().min(1).max(64), url: z.string().max(2000).nullable() }),
   'giftIcons.showOnOverlay': z.object({ value: z.boolean() }),
+  /** Download TikTok's official gift list again now. */
+  'giftIcons.refreshCatalog': z.object({}),
   'visual.set': z.object({ patch: z.record(z.string(), z.unknown()) }),
   'visual.reset': z.object({ part: z.enum(['all', 'theme', 'overlays']).default('all') }),
   /** Ask every game view / overlay to play a test sound or animation (control panel "Test" buttons). */
@@ -116,6 +119,7 @@ export type SessionOptions = {
   ruleSwitches?: RuleSwitchPort | undefined;
   visual?: VisualPort | undefined;
   giftIcons?: GiftIconPort | undefined;
+  giftCatalog?: GiftCatalogPort | undefined;
 };
 
 export class LiveSession {
@@ -151,6 +155,11 @@ export class LiveSession {
   readonly #visualPort: VisualPort | undefined;
   #icons: GiftIconData;
   readonly #iconPort: GiftIconPort | undefined;
+  readonly #catalogPort: GiftCatalogPort | undefined;
+  #catalog: GiftCatalog;
+  #catalogIndex: Map<string, CatalogGift>;
+  #catalogBusy = false;
+  #catalogError: string | null = null;
 
   constructor(o: SessionOptions) {
     this.content = o.content;
@@ -165,6 +174,9 @@ export class LiveSession {
     this.#visual = o.visual?.load() ?? defaultVisual();
     this.#iconPort = o.giftIcons;
     this.#icons = o.giftIcons?.load() ?? emptyGiftIcons();
+    this.#catalogPort = o.giftCatalog;
+    this.#catalog = o.giftCatalog?.load() ?? emptyCatalog();
+    this.#catalogIndex = indexByName(this.#catalog.gifts);
     this.pipeline = new GiftPipeline({ clock: o.clock, rules: applyRuleSwitches(o.rules, this.#switches), journal: o.journal, source: 'tiktok-live-connector' });
     this.sim = new GiftSimulator((raw) => this.pipeline.pushRaw(raw), o.clock);
     this.leaderboards = o.leaderboards ?? new Leaderboards({ sessionId: 'session', now: () => o.clock.wallClock() });
@@ -199,6 +211,33 @@ export class LiveSession {
     this.#stepTimer = null; this.#flushTimer = null; this.#lbTimer = null;
   }
 
+  /** Every official gift (name, coins, icon), one entry per name, for pickers. */
+  giftCatalog(): CatalogGift[] { return [...this.#catalogIndex.values()]; }
+
+  /** Update the official gift list from TikTok when it is older than a day (or `force`). Never throws. */
+  async refreshGiftCatalog(force = false): Promise<void> {
+    const port = this.#catalogPort;
+    if (!port || this.#catalogBusy) return;
+    const now = this.clock.wallClock();
+    if (!force && now.getTime() - Date.parse(this.#catalog.fetchedAt) < CATALOG_MAX_AGE_MS) return;
+    this.#catalogBusy = true;
+    this.#touch('rules.gift');
+    try {
+      const fresh = await port.fetch();
+      this.#catalog = { version: 1, fetchedAt: now.toISOString(), gifts: mergeGifts(fresh, this.#catalog.gifts) };
+      this.#catalogIndex = indexByName(this.#catalog.gifts);
+      this.#catalogError = null;
+      this.log('system', `TikTok gift list updated (${fresh.length} gifts)`);
+      await port.save(this.#catalog).catch((e: unknown) => this.log('warning', `Could not save the gift list: ${String(e)}`));
+    } catch (e) {
+      this.#catalogError = e instanceof Error ? e.message : String(e);
+      this.log('warning', `Could not update the TikTok gift list (${this.#catalogError}). Using the saved list.`);
+    } finally {
+      this.#catalogBusy = false;
+      this.#touch('rules.gift');
+    }
+  }
+
   /** Graceful exit: stop timers, disconnect TikTok, write leaderboards. */
   async shutdown(): Promise<void> {
     this.stop();
@@ -224,13 +263,15 @@ export class LiveSession {
       case 'settings.visual': return visualView(this.#visual);
       case 'queues.actions':
       case 'queues.aggregation':
-      case 'queues.gifts': return buildQueueView(this.pipeline);
+      case 'queues.gifts': return buildQueueView(this.pipeline, this.bridge.state);
       case 'queues.superAttack': return this.pipeline.superAttack.view();
       case 'leaderboard.session': return this.leaderboards.view('session');
       case 'leaderboard.daily': return this.leaderboards.view('daily');
       case 'leaderboard.alltime': return this.leaderboards.view('alltime');
       case 'alerts.gift': return this.#alerts.slice(-20);
-      case 'rules.gift': return buildRulesView(this.content, this.pipeline.rules, SIM_GIFTS, this.#icons);
+      case 'rules.gift': return buildRulesView(this.content, this.pipeline.rules, SIM_GIFTS, this.#icons, this.#catalogIndex, {
+        count: this.#catalogIndex.size, fetchedAt: this.#catalog.gifts.length ? this.#catalog.fetchedAt : null, refreshing: this.#catalogBusy, error: this.#catalogError,
+      });
       case 'connection.tiktok': {
         const saved = this.#settings?.peek() ?? { username: '', keySet: false };
         const v = this.tiktok?.view();
@@ -302,6 +343,11 @@ export class LiveSession {
         return { ok: true };
       }
       case 'giftIcons.showOnOverlay': this.#setIcons({ ...this.#icons, showOnOverlay: a.value as boolean }); return { ok: true };
+      case 'giftIcons.refreshCatalog': {
+        if (!this.#catalogPort) return { ok: false, error: 'The TikTok gift list is not available in this mode' };
+        void this.refreshGiftCatalog(true);
+        return { ok: true };
+      }
       case 'visual.set': {
         const r = patchVisual(this.#visual, a.patch);
         if (!r.ok) return { ok: false, error: r.error };
@@ -399,7 +445,7 @@ export class LiveSession {
     this.#alerts.push({
       seq: ++this.#alertSeq, at: this.clock.wallClock().toISOString(),
       name: viewerDisplayName(ev.user), gift: ev.gift.name, qty: ev.quantity, coins: ev.totalCoins,
-      iconUrl: ev.gift.iconUrl ?? null, simulated: isSimulatedGift(ev),
+      iconUrl: iconFor(this.#icons, ev.gift.name, this.#catalogIndex) ?? ev.gift.iconUrl ?? null, simulated: isSimulatedGift(ev),
     });
     if (this.#alerts.length > 50) this.#alerts.splice(0, this.#alerts.length - 50);
     this.#touch('alerts.gift');

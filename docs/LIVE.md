@@ -70,11 +70,20 @@ Switches work during a LIVE (open combos of that rule are closed first) and are 
 `userdata\settings\gift-rules.json`, so they survive a restart; the project files are not changed. The live Super
 Attack threshold is kept when you flip a switch.
 
-**Gift icons** (under the Gift rules card): one picture per gift for the Gift rules overlay. TikTok's own icon URL is
-saved automatically the first time a real viewer sends that gift (simulated gifts never do). Type your own link to
-override it: an `https://` URL, or put a picture in `userdata\gift-icons\` and type `/gift-icons/<file>.png`.
-Saved for every project in `userdata\settings\gift-icons.json`. Icons only show on the overlay when
-"Show icons on the Gift rules overlay" is ticked (off by default = text only).
+**Gift icons** (under the Gift rules card): one picture per gift for the Gift rules overlay. Icons come from
+TikTok's official gift list (about 850 gifts with name, coins and icon). A copy ships with the game
+(`packages/runtime/data/gift-catalog.json`) and it is refreshed from TikTok once a day at game start, or with
+**Update gift list**; if TikTok can't be reached the saved list is used. Search the whole list by name or coins in the
+same panel. A rule must use the gift's exact TikTok name. When a real viewer sends a gift, the icon in that message is
+saved and used instead. Type your own link to override it: an `https://` URL, or put a picture in `userdata\gift-icons\` and type `/gift-icons/<file>.png`.
+Saved for every project in `userdata\settings\gift-icons.json`. Untick
+"Show icons on the Gift rules overlay" for text only (icons are on by default).
+
+**Gift tables** (card under Gift rules): every gift table made in the Studio (Gift rules tab) with its rules, so you can
+look them up during a LIVE. The Gift rules overlay is still one link: it shows one table after another (title, at most
+5 rules at a time, a slow scroll down when there are more, then a fade to the next table) and starts again. Rules in
+no table come last without a title; tables with no rule ON are skipped. With quality Low or Reduce motion it jumps 5
+rules at a time instead of scrolling.
 
 Starter project rules (testing set):
 
@@ -107,7 +116,7 @@ width:height ratio.
 | Leaderboard, today | `http://127.0.0.1:7420/overlay/leaderboard-daily.html` | 480×640 |
 | Leaderboard, all time | `http://127.0.0.1:7420/overlay/leaderboard-alltime.html` | 480×640 |
 | All-in-one (meter + queue, saves RAM) | `http://127.0.0.1:7420/overlay/all-queues.html` | 480×900 |
-| Gift rules (rules that are ON, live) | `http://127.0.0.1:7420/overlay/gift-rules.html` | 560×720 |
+| Gift rules (rules that are ON, one gift table after another) | `http://127.0.0.1:7420/overlay/gift-rules.html` | 560×720 |
 
 In LIVE Studio: **Add source → Link →** paste the URL (the Control Panel has *Copy* buttons). Every Link source is a
 small browser of its own, so use the all-in-one page if your PC is short on memory.
